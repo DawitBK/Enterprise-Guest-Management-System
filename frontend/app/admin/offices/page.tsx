@@ -32,6 +32,7 @@ import { BulkUploadOrgModal } from "@features/management/components/BulkUploadOr
 import { Upload } from "lucide-react";
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 const emptyForm: OfficePayload = {
   name: "",
   address: "",
@@ -385,7 +386,7 @@ function AdminOfficesContent() {
           </div>
 
           <Field label="Office Name" error={fieldErrors.name}>
-            <input
+            <input maxLength={GMS_LIMITS.officeName}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               className="ui-input"
@@ -395,7 +396,7 @@ function AdminOfficesContent() {
           </Field>
 
           <Field label="Address" error={fieldErrors.address}>
-            <input
+            <input maxLength={GMS_LIMITS.officeAddress}
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
               className="ui-input"
@@ -406,7 +407,7 @@ function AdminOfficesContent() {
 
           <div className="grid grid-cols-2 gap-4">
             <Field label="City" error={fieldErrors.city}>
-              <input
+              <input maxLength={GMS_LIMITS.city}
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
                 className="ui-input"
@@ -415,7 +416,7 @@ function AdminOfficesContent() {
               />
             </Field>
             <Field label="Country" error={fieldErrors.country}>
-              <input
+              <input maxLength={GMS_LIMITS.country}
                 value={form.country}
                 onChange={(e) => setForm({ ...form, country: e.target.value })}
                 className="ui-input"

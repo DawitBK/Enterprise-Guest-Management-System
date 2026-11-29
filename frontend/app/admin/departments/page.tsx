@@ -28,6 +28,7 @@ import { Field } from "@shared/components/ui/Field";
 import { useRoleContext } from "@shared/hooks/useRoleContext";
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 export default function AdminDepartmentsPage() {
   const { officeId, isSuperAdmin } = useRoleContext();
   const [officeFilter, setOfficeFilter] = useState<number | undefined>(
@@ -395,7 +396,7 @@ export default function AdminDepartmentsPage() {
             </Field>
 
             <Field label="Department Name" error={fieldErrors.name}>
-              <input
+              <input maxLength={GMS_LIMITS.departmentName}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="ui-input"

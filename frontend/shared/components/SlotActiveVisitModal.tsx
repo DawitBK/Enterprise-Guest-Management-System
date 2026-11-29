@@ -14,6 +14,7 @@ import {
   useRescheduleVisit,
   useEscalateVisit,
 } from "@features/visits/hooks";
+import { GMS_LIMITS } from '../lib/limits';
 
 interface SlotActiveVisitModalProps {
   isOpen: boolean;
@@ -243,6 +244,7 @@ export function SlotActiveVisitModal({
               Escalation Reason
             </label>
             <textarea
+              maxLength={GMS_LIMITS.visitReason}
               value={escalationReason}
               onChange={(e) => setEscalationReason(e.target.value)}
               placeholder="Explain why this visit needs escalation..."

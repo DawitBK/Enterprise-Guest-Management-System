@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GMS_LIMITS, tooLong } from '../../core/utils/limits';
 
 // We reuse the schemas we placed in `src/validation/schemas` or adapt them here natively.
 // Following the Enterprise tree strictly: auth.schema.ts inside the domain module!
@@ -21,7 +22,7 @@ import { z } from 'zod';
  * meant the very duplicate-account and lookup-mismatch problems this constant
  * exists to prevent were still reachable through the majority of the routes.
  */
-const EMAIL_FIELD = z.string().trim().toLowerCase().regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Invalid email structure');
+const EMAIL_FIELD = z.string().trim().toLowerCase().max(GMS_LIMITS.email, tooLong('Email', 'email')).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Invalid email structure');
 
 export const userCredentialsSchema = z.object({
   body: z.object({
@@ -33,9 +34,9 @@ export const userCredentialsSchema = z.object({
 export const userRegistrationSchema = z.object({
   body: z.object({
     // full_name: z.string().min(2, 'Name required'),
-    full_name: z.string().min(2, 'Name required').optional().or(z.literal('')),
+    full_name: z.string().min(2, 'Name required').max(GMS_LIMITS.fullName, tooLong('Name', 'fullName')).optional().or(z.literal('')),
     email: EMAIL_FIELD,
-    phone: z.string().min(8, 'Phone number must be at least 8 characters').optional().or(z.literal('')),
+    phone: z.string().min(8, 'Phone number must be at least 8 characters').max(GMS_LIMITS.phone, tooLong('Phone number', 'phone')).optional().or(z.literal('')),
     // password: z.string()
     //   .min(8, 'Password must be at least 8 characters')
     //   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
@@ -43,9 +44,9 @@ export const userRegistrationSchema = z.object({
     //   .regex(/[0-9]/, 'Password must contain at least one number')
     //   .regex(/[\W_]/, 'Password must contain at least one special character'),
     password: z.string().min(6, 'Password must be at least 6 characters'),
-    company: z.string().optional(),
-    government_id: z.string().optional(),
-    document_url: z.string().optional()
+    company: z.string().max(GMS_LIMITS.company, tooLong('Company', 'company')).optional(),
+    government_id: z.string().max(GMS_LIMITS.governmentId, tooLong('Government ID', 'governmentId')).optional(),
+    document_url: z.string().max(GMS_LIMITS.documentUrl, tooLong('Document link', 'documentUrl')).optional()
   })
 });
 

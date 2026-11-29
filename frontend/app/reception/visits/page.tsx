@@ -47,6 +47,7 @@ import { isAdminRole, isHostRole, isReceptionRole } from '@shared/lib/roles';
 import { DASHBOARD_VISIT_STATUS_KEYS } from '@shared/lib/visit-statuses';
 import { useManagementStore } from '@state/management.store';
 import { DEFAULT_PAGE_SIZE } from '@shared/lib/pagination';
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 
 export default function ReceptionVisitsPage() {
   const { effectiveRole } = useRoleContext();
@@ -600,6 +601,7 @@ function AdminRoutingControls({
           </div>
           <textarea
             rows={2}
+            maxLength={GMS_LIMITS.visitReason}
             value={escalationReason}
             onChange={(e) => setEscalationReason(e.target.value)}
             placeholder="Reason for escalation..."

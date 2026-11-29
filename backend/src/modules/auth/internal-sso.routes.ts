@@ -46,13 +46,14 @@ const ALLOWLIST_DISABLED = ALLOWED_INTERNAL_IPS.has('*');
 const normalizeIp = (ip: string): string => (ip.startsWith('::ffff:') ? ip.slice(7) : ip);
 
 /**
- * 60/min per IP. Comfortably above real SSO handoff volume, far below what
- * guessing a static secret needs. Only the first 6 characters of the presented
- * key are logged.
+ * INTERNAL_SSO_RATE_LIMIT_PER_MINUTE per IP (default 1200). It was a fixed 60, but the only genuine caller is the SSO backend over loopback, so every GMS
+ * launch, sign-out revoke and role lookup of the whole company shared that ONE bucket: about sixty people opening GMS in the same minute were refused 429.
+ * A remote caller has its own address (and is turned away by the allowlist before the key is even compared), so a high ceiling for loopback costs nothing
+ * against key guessing. Only the first 6 characters of the presented key are logged.
  */
 const internalSsoRateLimit = rateLimit({
   windowMs: 60_000,
-  limit: 60,
+  limit: appConfig.internalSso.rateLimitPerMinute,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req, res) => {

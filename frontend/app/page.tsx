@@ -27,6 +27,7 @@ import { CameraScanner } from "@shared/components/ui/CameraScanner";
 import { useScanDocument } from "@features/ocr/hooks";
 import { assetPath } from "@shared/lib/asset-path";
 
+import { GMS_LIMITS } from '../shared/lib/limits';
 export default function RegisterPage() {
   const router = useRouter();
   const setSession = useAuthStore((state) => state.setSession);
@@ -225,7 +226,7 @@ export default function RegisterPage() {
               <Field label="Full Name" error={fieldErrors.full_name} optional>
                 <div className="relative">
                   <UserIcon className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <input maxLength={GMS_LIMITS.fullName}
                     name="full_name"
                     value={formData.full_name}
                     onChange={handleChange}
@@ -238,7 +239,7 @@ export default function RegisterPage() {
               <Field label="Email Address" error={fieldErrors.email}>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <input maxLength={GMS_LIMITS.email}
                     name="email"
                     type="email"
                     required
@@ -253,7 +254,7 @@ export default function RegisterPage() {
               <Field label="Phone Number" error={fieldErrors.phone} optional>
                 <div className="relative">
                   <Phone className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <input maxLength={GMS_LIMITS.phone}
                     name="phone"
                     type="tel"
                     value={formData.phone}
@@ -336,7 +337,7 @@ export default function RegisterPage() {
               <Field label="Company" error={fieldErrors.company} optional>
                 <div className="relative">
                   <Building className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <input maxLength={GMS_LIMITS.company}
                     name="company"
                     value={formData.company}
                     onChange={handleChange}
@@ -354,7 +355,7 @@ export default function RegisterPage() {
                 >
                   <div className="relative">
                     <CreditCard className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                    <input
+                    <input maxLength={GMS_LIMITS.governmentId}
                       name="government_id"
                       value={formData.government_id}
                       onChange={handleChange}

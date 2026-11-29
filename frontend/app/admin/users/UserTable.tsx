@@ -40,6 +40,7 @@ import {
   requiresOfficeAssignment,
 } from "@shared/lib/roles";
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 type EditFormState = {
   full_name: string;
   email: string;
@@ -750,7 +751,7 @@ export default function UserTable() {
                 <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-slate-500">
                   Full name
                 </span>
-                <input
+                <input maxLength={GMS_LIMITS.fullName}
                   value={editForm.full_name}
                   onChange={(event) =>
                     setEditForm((current) =>
@@ -766,7 +767,7 @@ export default function UserTable() {
                 <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-slate-500">
                   Email
                 </span>
-                <input
+                <input maxLength={GMS_LIMITS.email}
                   value={editForm.email}
                   onChange={(event) =>
                     setEditForm((current) =>
@@ -783,7 +784,7 @@ export default function UserTable() {
                 <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-slate-500">
                   Phone
                 </span>
-                <input
+                <input maxLength={GMS_LIMITS.phone}
                   value={editForm.phone}
                   onChange={(event) =>
                     setEditForm((current) =>
@@ -817,7 +818,7 @@ export default function UserTable() {
                 <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-slate-500">
                   Company
                 </span>
-                <input
+                <input maxLength={GMS_LIMITS.company}
                   value={editForm.company}
                   onChange={(event) =>
                     setEditForm((current) =>
@@ -834,7 +835,7 @@ export default function UserTable() {
                 <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-slate-500">
                   Government ID / Passport
                 </span>
-                <input
+                <input maxLength={GMS_LIMITS.governmentId}
                   value={editForm.government_id}
                   onChange={(event) =>
                     setEditForm((current) =>

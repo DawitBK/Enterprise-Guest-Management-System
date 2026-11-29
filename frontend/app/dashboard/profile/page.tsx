@@ -7,6 +7,7 @@ import { CameraScanner } from '@shared/components/ui/CameraScanner';
 import { useScanDocument } from '@features/ocr/hooks';
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 export default function GuestProfilePage() {
   const profileQuery = useGuestProfile();
   const updateMutation = useUpdateGuestProfile();
@@ -145,7 +146,7 @@ export default function GuestProfilePage() {
         <form onSubmit={onSubmit} className="ui-card ui-card-elevated">
           <div className="grid gap-5 md:grid-cols-2 items-start">
             <FormField label="Company" icon={Building2}>
-              <input
+              <input maxLength={GMS_LIMITS.company}
                 value={form.company}
                 onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))}
                 className="ui-input"
@@ -154,7 +155,7 @@ export default function GuestProfilePage() {
             </FormField>
 
             <FormField label="Government ID" icon={BadgeInfo}>
-              <input
+              <input maxLength={GMS_LIMITS.governmentId}
                 value={form.government_id}
                 onChange={(event) => setForm((current) => ({ ...current, government_id: event.target.value }))}
                 className="ui-input"
@@ -163,7 +164,7 @@ export default function GuestProfilePage() {
             </FormField>
 
             <FormField label="Emergency contact name" icon={UserRound}>
-              <input
+              <input maxLength={GMS_LIMITS.emergencyContact}
                 value={form.emergency_contact_name}
                 onChange={(event) => setForm((current) => ({ ...current, emergency_contact_name: event.target.value }))}
                 className="ui-input"
@@ -172,7 +173,7 @@ export default function GuestProfilePage() {
             </FormField>
 
             <FormField label="Emergency contact phone" icon={Phone}>
-              <input
+              <input maxLength={GMS_LIMITS.phone}
                 value={form.emergency_contact_phone}
                 onChange={(event) => setForm((current) => ({ ...current, emergency_contact_phone: event.target.value }))}
                 className="ui-input"
@@ -200,7 +201,7 @@ export default function GuestProfilePage() {
             </FormField>
 
             <FormField label="Reception notes" icon={FileText}>
-              <textarea
+              <textarea maxLength={GMS_LIMITS.guestNotes}
                 rows={4}
                 value={form.notes}
                 onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}

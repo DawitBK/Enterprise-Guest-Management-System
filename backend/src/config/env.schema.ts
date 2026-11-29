@@ -50,6 +50,9 @@ export const envSchema = z.object({
    * (SSO calls GMS at 127.0.0.1:7200). `*` disables the check.
    */
   INTERNAL_API_ALLOWED_IPS: z.string().optional(),
+  // Requests per minute per source address on /api/v1/internal/sso. Every one of SSO's calls (a session minted per GMS launch, a revoke per sign-out,
+  // role lookups) comes from loopback, so this one bucket is shared by the whole company: it must sit far above the number of people signing in per minute.
+  INTERNAL_SSO_RATE_LIMIT_PER_MINUTE: z.string().default('1200').transform(Number).pipe(z.number().int().min(10).max(1_000_000)),
 
   // Outbound direction: GMS calling INTO SSO's per-user role-grant API
   // (platform directive §6.3 — SSO is the role system-of-record). Distinct
@@ -153,7 +156,7 @@ export const envSchema = z.object({
     z.string().min(1).optional(),
   ),
   // Incident containment: while this FILE exists every state-changing request answers 403 INCIDENT_READ_ONLY (sign-in, health and the licence routes
-  // excepted). Unset = off. A deployment that uses incident containment points it at <data-dir>/incident.lock; the owner clears it from a terminal.
+  // excepted). Unset = off. The release tooling sets it to <data-dir>/incident.lock; the owner clears it with deploy/tamper/tamper.cjs.
   INCIDENT_LOCK_FILE: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.string().min(1).optional(),

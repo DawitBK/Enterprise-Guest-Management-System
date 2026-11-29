@@ -73,6 +73,7 @@ const INITIAL_FORM: BookingForm = {
 import { useRoleContext } from "@shared/hooks/useRoleContext";
 import { isAdminRole, isHostRole, isReceptionRole } from "@shared/lib/roles";
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 export default function BookVisitPage() {
   const { effectiveRole } = useRoleContext();
   const canManage =
@@ -459,7 +460,7 @@ export default function BookVisitPage() {
             )}
 
             <Field label="Visit Purpose" optional error={fieldErrors.purpose}>
-              <textarea
+              <textarea maxLength={GMS_LIMITS.purpose}
                 value={form.purpose}
                 onChange={(e) => setForm({ ...form, purpose: e.target.value })}
                 className="ui-input min-h-[100px]"

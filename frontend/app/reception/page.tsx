@@ -59,6 +59,7 @@ import { DatePicker } from "@shared/components/ui/DatePicker";
 import { startOfToday } from "date-fns";
 import { LiveDemoButton } from "@shared/components/LiveDemoButton";
 
+import { GMS_LIMITS } from '../../shared/lib/limits';
 export default function ReceptionDashboardPage() {
   useVisitNotifications();
   const [hostQuery, setHostQuery] = useState("");
@@ -470,7 +471,7 @@ export default function ReceptionDashboardPage() {
               <Field label="ID Number / Passport" optional>
                 <div className="relative">
                   <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                  <input
+                  <input maxLength={GMS_LIMITS.governmentId}
                     className="ui-input pl-10"
                     value={triageForm.government_id}
                     onChange={(e) =>
@@ -643,7 +644,7 @@ export default function ReceptionDashboardPage() {
               </div>
 
               <Field label="Purpose" optional>
-                <textarea
+                <textarea maxLength={GMS_LIMITS.purpose}
                   className="ui-input min-h-[110px]"
                   rows={4}
                   value={triageForm.purpose}

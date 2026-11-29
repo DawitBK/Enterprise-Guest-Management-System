@@ -42,6 +42,7 @@ import { BulkUploadOrgModal } from "@features/management/components/BulkUploadOr
 import { Upload } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 export default function AdminServicesPage() {
   return (
     <RoleGate allow={["admin", "super_admin"]} fallbackHref="/admin">
@@ -540,7 +541,7 @@ function AdminServicesContent() {
 
           <div className="space-y-4">
             <Field label="Service Name">
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="ui-input" required />
+              <input maxLength={GMS_LIMITS.serviceName} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="ui-input" required />
             </Field>
 
             <Field label="Duration (Minutes)">

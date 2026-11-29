@@ -28,6 +28,7 @@ import { DatePicker } from "@shared/components/ui/DatePicker";
 import { SlotActiveVisitModal } from "@shared/components/SlotActiveVisitModal";
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 const WEEKDAY_OPTIONS = [
   { value: "0", label: "Sunday" },
   { value: "1", label: "Monday" },
@@ -562,7 +563,7 @@ export default function HostAvailabilityPage() {
                   <div className="space-y-4">
                     <div>
                       <label className="ui-label">Label</label>
-                      <input
+                      <input maxLength={GMS_LIMITS.availabilityLabel}
                         type="text"
                         value={form.label}
                         onChange={(event) =>
@@ -577,7 +578,7 @@ export default function HostAvailabilityPage() {
                     </div>
                     <div>
                       <label className="ui-label">Notes</label>
-                      <textarea
+                      <textarea maxLength={GMS_LIMITS.availabilityNotes}
                         value={form.notes}
                         onChange={(event) =>
                           setForm((current) => ({

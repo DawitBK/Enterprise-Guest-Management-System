@@ -33,6 +33,38 @@ function humanizeZodIssue(issue: any): string {
   }
 }
 
+/**
+ * The 4xx answers Express and body-parser raise THEMSELVES (http-errors instances, `expose: true`, a 4xx status, and Express's own param-decoding
+ * URIError). They fell through to the catch-all below and were answered 500 "A critical internal error occurred" AND logged at error level AND sent to
+ * Sentry, so a garbage request looked like a production incident. Found by the chaos-engine fuzzer on the GMS API: `DELETE /departments/%` (a path
+ * parameter with a malformed percent-escape) and ANY mutating request with a malformed JSON body ("Unexpected end of JSON input") were 500s on every
+ * route that has an `:id` or a body, 358 of 363 findings in one run.
+ *
+ * Only exposed 4xx errors are passed on: an UPSTREAM call's error (an axios error carrying the other service's 401) must never become this server's answer.
+ * The text is fixed here, never the library's own message.
+ */
+export function clientHttpError(err: any): { status: number; code: string; message: string } | null {
+  if (!err || typeof err !== 'object') return null;
+  const message = typeof err.message === 'string' ? err.message : '';
+  if (err instanceof URIError && (err as { status?: number }).status === 400 && message.startsWith('Failed to decode param')) {
+    return { status: 400, code: 'INVALID_INPUT', message: 'A value in the address of this request is not valid.' };
+  }
+  if (err.expose !== true) return null;
+  const raw = typeof err.statusCode === 'number' ? err.statusCode : typeof err.status === 'number' ? err.status : 0;
+  if (raw < 400 || raw > 499) return null;
+  const type = typeof err.type === 'string' ? err.type : '';
+  if (type === 'entity.parse.failed') return { status: 400, code: 'INVALID_JSON', message: 'The request body is not valid JSON.' };
+  if (type === 'entity.too.large' || type === 'parameters.too.many' || raw === 413) {
+    return { status: 413, code: 'PAYLOAD_TOO_LARGE', message: 'The request is too large.' };
+  }
+  if (type === 'encoding.unsupported' || type === 'charset.unsupported' || raw === 415) {
+    return { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', message: "The request's content encoding or character set is not supported." };
+  }
+  if (type === 'request.aborted') return { status: 400, code: 'INVALID_INPUT', message: 'The request was cancelled before it finished.' };
+  if (type === 'entity.verify.failed' || raw === 403) return { status: 403, code: 'FORBIDDEN', message: 'The request was refused.' };
+  return { status: raw, code: 'INVALID_INPUT', message: 'The request could not be processed.' };
+}
+
 export const errorHandler = (
   err: any,
   req: Request,
@@ -49,6 +81,10 @@ export const errorHandler = (
     }));
     return sendError(res, details[0].message, 400, "INVALID_INPUT", details);
   }
+
+  // 1b. The framework's own 4xx answers (bad param encoding, malformed JSON, unsupported encoding, oversized body): a bad request, not a server fault.
+  const clientError = clientHttpError(err);
+  if (clientError) return sendError(res, clientError.message, clientError.status, clientError.code);
 
   // 2. Handle Sequelize Unique Constraint Errors (Hardened Database Protection)
   if (err.name === 'SequelizeUniqueConstraintError') {

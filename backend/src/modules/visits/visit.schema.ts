@@ -5,6 +5,7 @@ import {
   VISIT_GUEST_DECISION_DECLINED,
 } from '../../core/status/status-catalog';
 import { collectionQueryFields, normalizeCollectionQuery } from '../../core/utils/shared.schema';
+import { GMS_LIMITS, tooLong } from '../../core/utils/limits';
 
 const optionalPositiveInt = z.preprocess((value) => {
   if (value === '' || value === null || value === undefined) {
@@ -32,12 +33,12 @@ export const createVisitSchema = z.object({
     host_id: optionalPositiveInt,
     guest_id: optionalPositiveInt,
     guest_payload: z.object({
-      full_name: z.string().min(2),
-      email: z.string().email(),
-      phone: z.string().optional(),
-      company: z.string().optional(),
+      full_name: z.string().min(2, 'Guest name must be at least 2 characters').max(GMS_LIMITS.fullName, tooLong('Guest name', 'fullName')),
+      email: z.string().email().max(GMS_LIMITS.email, tooLong('Guest email', 'email')),
+      phone: z.string().max(GMS_LIMITS.phone, tooLong('Guest phone', 'phone')).optional(),
+      company: z.string().max(GMS_LIMITS.company, tooLong('Guest company', 'company')).optional(),
     }).optional(),
-    purpose: z.string().optional()
+    purpose: z.string().max(GMS_LIMITS.purpose, tooLong('Purpose', 'purpose')).optional()
   })
 });
 
@@ -56,7 +57,7 @@ export const rescheduleVisitSchema = z.object({
   }),
   body: z.object({
     time_slot_id: z.coerce.number().int().positive(),
-    note: z.string().max(500).optional(),
+    note: z.string().max(GMS_LIMITS.visitNote, tooLong('Note', 'visitNote')).optional(),
   }),
 });
 
@@ -67,7 +68,7 @@ export const reassignVisitSchema = z.object({
   body: z.object({
     host_id: z.coerce.number().int().positive(),
     time_slot_id: optionalPositiveInt,
-    note: z.string().max(500).optional(),
+    note: z.string().max(GMS_LIMITS.visitNote, tooLong('Note', 'visitNote')).optional(),
   }),
 });
 
@@ -76,7 +77,7 @@ export const escalateVisitSchema = z.object({
     id: z.string().regex(/^\d+$/).transform(Number),
   }),
   body: z.object({
-    reason: z.string().max(500).optional(),
+    reason: z.string().max(GMS_LIMITS.visitReason, tooLong('Reason', 'visitReason')).optional(),
   }),
 });
 
@@ -135,6 +136,6 @@ export const extendVisitSchema = z.object({
 export const submitFeedbackSchema = z.object({
   body: z.object({
     rating: z.coerce.number().int().min(1, 'Rating must be between 1 and 5').max(5, 'Rating must be between 1 and 5'),
-    comment: z.string().max(1000).optional()
+    comment: z.string().max(GMS_LIMITS.feedbackComment, tooLong('Comment', 'feedbackComment')).optional()
   })
 });

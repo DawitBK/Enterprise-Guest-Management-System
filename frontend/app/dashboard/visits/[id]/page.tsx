@@ -42,6 +42,7 @@ import { apiClient } from '@shared/lib/api-client';
 import { formatDateTime } from '@shared/lib/datetime';
 import type { Visit } from '@features/visits/types';
 
+import { GMS_LIMITS } from '../../../../shared/lib/limits';
 export default function VisitDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -212,7 +213,7 @@ export default function VisitDetailPage() {
                   </button>
                 ))}
               </div>
-              <textarea
+              <textarea maxLength={GMS_LIMITS.feedbackComment}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="Share more details (optional)"

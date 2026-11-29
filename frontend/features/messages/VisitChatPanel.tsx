@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, MessageCircle, Send } from 'lucide-react';
 import { useAuthStore } from '@state/auth.store';
 import { useSendVisitMessage, useVisitMessages } from './hooks';
+import { GMS_LIMITS } from '../../shared/lib/limits';
 
 const JOIN_VISIT = 'gms:join-visit';
 const LEAVE_VISIT = 'gms:leave-visit';
@@ -87,6 +88,7 @@ export function VisitChatPanel({ visitId, canPost = true, className = '' }: Prop
         <div className="flex gap-2 border-t border-slate-800 p-3">
           <textarea
             rows={2}
+            maxLength={GMS_LIMITS.messageContent}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Write a message…"

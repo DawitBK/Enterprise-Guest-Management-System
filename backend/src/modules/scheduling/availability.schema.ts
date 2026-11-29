@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GMS_LIMITS, tooLong } from '../../core/utils/limits';
 
 const timeField = z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Use HH:MM or HH:MM:SS');
 const intFromInput = z.coerce.number().int().positive();
@@ -17,8 +18,8 @@ export const availabilityRuleSchema = z.object({
     start_time: timeField,
     end_time: timeField,
     is_available: z.boolean().optional(),
-    label: z.string().max(120).optional(),
-    notes: z.string().max(500).optional(),
+    label: z.string().max(GMS_LIMITS.availabilityLabel, tooLong('Label', 'availabilityLabel')).optional(),
+    notes: z.string().max(GMS_LIMITS.availabilityNotes, tooLong('Notes', 'availabilityNotes')).optional(),
     horizon_days: horizonFromInput.optional(),
   }),
 });

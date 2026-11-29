@@ -37,6 +37,7 @@ import { Field } from "@shared/components/ui/Field";
 import { assetPath } from "@shared/lib/asset-path";
 import { useQueryParam } from '@shared/hooks/useQueryParam';
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 export default function LoginPage() {
   const router = useRouter();
   const setSession = useAuthStore((state) => state.setSession);
@@ -333,7 +334,7 @@ export default function LoginPage() {
               <Field label="Corporate Email" error={fieldErrors.email}>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                  <input
+                  <input maxLength={GMS_LIMITS.email}
                     type="email"
                     required
                     value={email}
@@ -589,7 +590,7 @@ function ForgotPasswordModal({ onClose, forgotMutation, resetMutation }: any) {
             >
               {step === 1 ? (
                 <Field label="Email Address">
-                  <input
+                  <input maxLength={GMS_LIMITS.email}
                     type="email"
                     required
                     value={email}

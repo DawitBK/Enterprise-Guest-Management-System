@@ -38,6 +38,7 @@ import {
   requiresOfficeAssignment,
 } from "@shared/lib/roles";
 
+import { GMS_LIMITS } from '../../shared/lib/limits';
 export default function CreateUserForm() {
   const createUser = useCreateAdminUser();
   const officesQuery = useOffices();
@@ -253,7 +254,7 @@ export default function CreateUserForm() {
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Field label="Full name" error={fieldErrors.full_name}>
-          <input
+          <input maxLength={GMS_LIMITS.fullName}
             name="full_name"
             value={form.full_name}
             onChange={handleChange}
@@ -263,7 +264,7 @@ export default function CreateUserForm() {
           />
         </Field>
         <Field label="Email" error={fieldErrors.email}>
-          <input
+          <input maxLength={GMS_LIMITS.email}
             name="email"
             value={form.email}
             onChange={handleChange}
@@ -274,7 +275,7 @@ export default function CreateUserForm() {
           />
         </Field>
         <Field label="Phone" error={fieldErrors.phone}>
-          <input
+          <input maxLength={GMS_LIMITS.phone}
             name="phone"
             value={form.phone}
             onChange={handleChange}
@@ -443,7 +444,7 @@ export default function CreateUserForm() {
         <h4 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400 mb-4">Identity & Organization</h4>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Company" error={fieldErrors.company}>
-            <input
+            <input maxLength={GMS_LIMITS.company}
               name="company"
               value={form.company}
               onChange={handleChange}
@@ -452,7 +453,7 @@ export default function CreateUserForm() {
             />
           </Field>
           <Field label="Government ID / Passport" error={fieldErrors.government_id}>
-            <input
+            <input maxLength={GMS_LIMITS.governmentId}
               name="government_id"
               value={form.government_id}
               onChange={handleChange}

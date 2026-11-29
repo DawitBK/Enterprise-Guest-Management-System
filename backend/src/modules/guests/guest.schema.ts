@@ -1,14 +1,16 @@
 import { z } from "zod";
+import { GMS_LIMITS, tooLong } from "../../core/utils/limits";
 
-const nullableShortString = z.string().trim().max(255).optional().nullable();
+const shortString = (label: string, key: "company" | "governmentId" | "emergencyContact" | "phone") =>
+  z.string().trim().max(GMS_LIMITS[key], tooLong(label, key)).optional().nullable();
 
 const guestProfileUpdateBodySchema = z.object({
   body: z.object({
-    company: nullableShortString,
-    government_id: nullableShortString,
-    notes: z.string().trim().max(2000).optional().nullable(),
-    emergency_contact_name: nullableShortString,
-    emergency_contact_phone: nullableShortString,
+    company: shortString('Company', 'company'),
+    government_id: shortString('Government ID', 'governmentId'),
+    notes: z.string().trim().max(GMS_LIMITS.guestNotes, tooLong('Notes', 'guestNotes')).optional().nullable(),
+    emergency_contact_name: shortString('Emergency contact name', 'emergencyContact'),
+    emergency_contact_phone: shortString('Emergency contact phone', 'phone'),
     preferred_notification_channel: z.enum(["EMAIL", "SMS", "BOTH"]).optional(),
   }),
 });

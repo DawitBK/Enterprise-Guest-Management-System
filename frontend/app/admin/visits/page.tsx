@@ -46,6 +46,7 @@ import {
 import { formatDateTime, GMS_TIMEZONE } from "@shared/lib/datetime";
 
 import { useArchiveManagedVisit } from "@features/management/hooks";
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 
 export default function AdminVisitsPage() {
   const { open } = useManagementStore();
@@ -1457,6 +1458,7 @@ function AdminRoutingControls({
           </div>
           <textarea
             rows={2}
+            maxLength={GMS_LIMITS.visitReason}
             value={escalationReason}
             onChange={(event) => setEscalationReason(event.target.value)}
             placeholder="Reason for escalation..."

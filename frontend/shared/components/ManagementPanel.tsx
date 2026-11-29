@@ -65,6 +65,7 @@ import { DatePicker } from "@shared/components/ui/DatePicker";
 import { QC } from "@shared/lib/query-config";
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
+import { GMS_LIMITS } from '../lib/limits';
 export function ManagementPanel() {
   const { isOpen, type, id, close, requestedVisitAction } =
     useManagementStore();
@@ -1491,7 +1492,7 @@ function VisitActionsSection({
               )}
             </div>
           </div>
-          <textarea
+          <textarea maxLength={GMS_LIMITS.visitNote}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Reason for rescheduling (optional)"
@@ -1635,7 +1636,7 @@ function VisitActionsSection({
             </div>
           )}
 
-          <textarea
+          <textarea maxLength={GMS_LIMITS.visitNote}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Reason for reassigning (optional)"
@@ -1741,6 +1742,7 @@ function VisitActionsSection({
           </div>
 
           <textarea
+            maxLength={Math.max(0, GMS_LIMITS.visitNote - (note.match(/^\[Target: [^\]]+\]\s*/)?.[0].length ?? 0))}
             value={note.replace(/^\[Target: [^\]]+\]\s*/, "")}
             onChange={(e) => {
               const targetMatch = note.match(/^\[Target: [^\]]+\]/);

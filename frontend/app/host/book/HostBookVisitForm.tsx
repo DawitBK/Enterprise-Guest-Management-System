@@ -40,6 +40,7 @@ import { CameraScanner } from "@shared/components/ui/CameraScanner";
 import { useScanDocument } from "@features/ocr/hooks";
 import { DatePicker } from "@shared/components/ui/DatePicker";
 
+import { GMS_LIMITS } from '../../../shared/lib/limits';
 export function HostBookVisitForm() {
   const [step, setStep] = useState(1);
   const [guestMode, setGuestPayloadMode] = useState<"select" | "create">(
@@ -316,7 +317,7 @@ export function HostBookVisitForm() {
                   <Field label="Full Name" error={errors.full_name}>
                     <div className="relative">
                       <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                      <input
+                      <input maxLength={GMS_LIMITS.fullName}
                         className="ui-input pl-11"
                         value={guestPayload.full_name}
                         placeholder="John Doe"
@@ -332,7 +333,7 @@ export function HostBookVisitForm() {
                   <Field label="Email Address" error={errors.email}>
                     <div className="relative">
                       <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                      <input
+                      <input maxLength={GMS_LIMITS.email}
                         className="ui-input pl-11"
                         type="email"
                         placeholder="john@example.com"
@@ -349,7 +350,7 @@ export function HostBookVisitForm() {
                   <Field label="Phone" error={errors.phone} optional>
                     <div className="relative">
                       <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                      <input
+                      <input maxLength={GMS_LIMITS.phone}
                         className="ui-input pl-11"
                         placeholder="+1 ..."
                         value={guestPayload.phone}
@@ -365,7 +366,7 @@ export function HostBookVisitForm() {
                   <Field label="Company" error={errors.company} optional>
                     <div className="relative">
                       <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                      <input
+                      <input maxLength={GMS_LIMITS.company}
                         className="ui-input pl-11"
                         placeholder="Organization Name"
                         value={guestPayload.company}
@@ -388,7 +389,7 @@ export function HostBookVisitForm() {
                   >
                     <div className="relative">
                       <CreditCard className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                      <input
+                      <input maxLength={GMS_LIMITS.governmentId}
                         className="ui-input pl-11"
                         placeholder="ID Number"
                         value={guestPayload.government_id}
@@ -526,7 +527,7 @@ export function HostBookVisitForm() {
               )}
 
               <Field label="Visit Purpose" error={errors.purpose}>
-                <textarea
+                <textarea maxLength={GMS_LIMITS.purpose}
                   className="ui-input min-h-[100px] py-3"
                   placeholder="What is the reason for this visit?"
                   value={form.purpose}
