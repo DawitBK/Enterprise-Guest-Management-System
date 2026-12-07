@@ -269,7 +269,7 @@ export default function ReceptionReportsPage() {
           toneClassName="text-amber-400"
         />
         <MetricCard
-          label="Currently Onsite"
+          label="Still Checked In"
           value={data?.status_distribution.find(s => s.status === 'CHECKED_IN')?.count ?? 0}
           icon={Users}
           toneClassName="text-emerald-400"

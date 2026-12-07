@@ -43,6 +43,8 @@ export const visitsApi = {
     hasCredential?: string;
     expiring_soon?: string;
     expiringSoon?: string;
+    sort_by?: string;
+    sort_order?: string;
   }): Promise<PaginatedResponse<Visit>> {
     const response = await apiClient.get("/visits", {
       params: {
@@ -61,6 +63,8 @@ export const visitsApi = {
         hasCredential: params.hasCredential,
         expiring_soon: params.expiring_soon,
         expiringSoon: params.expiringSoon,
+        sort_by: params.sort_by,
+        sort_order: params.sort_order,
       },
     });
 

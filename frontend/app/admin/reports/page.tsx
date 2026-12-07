@@ -43,6 +43,7 @@ import { useManagementStore } from "@state/management.store";
 import { IntelligenceCard, InfoBlock } from "@shared/components/ui/IntelligenceCard";
 import { useGuestsList } from "@features/guests/hooks";
 import { buildPieStops } from '@shared/lib/pie-stops';
+import { statusWords } from '@shared/lib/visit-label';
 
 export default function AdminReportsPage() {
   const { activeRole } = useRoleContext();
@@ -863,7 +864,7 @@ export default function AdminReportsPage() {
                                 />
                                 <div className="grid grid-cols-2 gap-3">
                                   <InfoBlock label="Company" value={visit.guest_company || "Independent"} />
-                                  <InfoBlock label="Status" value={visit.status} variant="success" />
+                                  <InfoBlock label="Status" value={statusWords(visit.status)} variant="success" />
                                 </div>
                                 {visit.guest_id && (
                                   <button

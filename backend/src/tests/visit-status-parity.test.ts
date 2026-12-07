@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import { VisitStateMachine } from '../core/status/VisitStateMachine';
-import { STORED_VISIT_LIFECYCLE_STATUSES, VISIT_LIFECYCLE_STATUSES } from '../core/status/status-catalog';
+import { STORED_VISIT_LIFECYCLE_STATUSES, TERMINAL_VISIT_LIFECYCLE_STATUSES, VISIT_LIFECYCLE_STATUSES } from '../core/status/status-catalog';
 import { APPROVABLE_VISIT_STATUSES, DEDICATED_ENDPOINT_VISIT_STATUSES, OPERATOR_VISIT_STATUSES } from '../modules/visits/visit-statuses';
 
 /**
@@ -46,6 +46,10 @@ describe('visit lifecycle parity: frontend copy equals the backend rules', () =>
     const stored = [...STORED_VISIT_LIFECYCLE_STATUSES];
     expect(Object.keys(fe).sort()).toEqual([...VISIT_LIFECYCLE_STATUSES].sort());
     for (const targets of Object.values(fe)) for (const t of targets) expect(stored).toContain(t);
+  });
+
+  it('TERMINAL_VISIT_STATUS_KEYS (the only visits the Archive button is offered on) is the backend terminal list; NO_SHOW was missing', () => {
+    expect(listConst('TERMINAL_VISIT_STATUS_KEYS').sort()).toEqual([...TERMINAL_VISIT_LIFECYCLE_STATUSES].sort());
   });
 
   it('MANUAL_VISIT_STATUS_KEYS is the operator list minus the statuses that need a dedicated endpoint', () => {

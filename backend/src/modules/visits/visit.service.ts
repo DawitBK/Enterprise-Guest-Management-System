@@ -223,7 +223,7 @@ export class VisitService {
     if (!visit) {
       throw new AppError("Visit not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
     }
-    return this.commandService.archiveVisit(id);
+    return this.commandService.archiveVisit(id, actor);
   }
 
   /**
@@ -241,7 +241,7 @@ export class VisitService {
     // already soft-deleted. Use the soft-delete-tolerant variant instead so
     // the office-scope check still runs before the restore is allowed.
     await this.queryService.getVisitForActorIncludingDeleted(id, actor);
-    return this.commandService.restoreVisit(id);
+    return this.commandService.restoreVisit(id, actor);
   }
 
   /**

@@ -16,7 +16,7 @@ import PaginationControls from "@shared/components/PaginationControls";
 import { MetricCard } from "@shared/components/ui/MetricCard";
 import { SectionHeader } from "@shared/components/ui/SectionHeader";
 import { toast } from "sonner";
-import { useVisitDecision } from "@features/approvals/hooks";
+import { useVisitDecisionFlow } from "@features/approvals/useVisitDecisionFlow";
 import { useVisitsList } from "@features/visits/hooks";
 import { useOfficeRealtime } from "@shared/hooks/useOfficeRealtime";
 import { StatusBadge } from "@shared/components/ui/StatusBadge";
@@ -43,7 +43,6 @@ export default function HostDashboardPage() {
   );
   const isLoading = visitsQuery.isLoading;
   const hasNextPage = page < (visitsQuery.data?.meta?.totalPages ?? 1);
-  const decisionMutation = useVisitDecision();
   const filteredVisits = useMemo(() => {
     const normalizedQuery = hostQuery.trim().toLowerCase();
     if (!normalizedQuery) {
@@ -132,28 +131,13 @@ export default function HostDashboardPage() {
 
   useOfficeRealtime(officeIds);
 
-  const decide = (visitId: number, decision: "APPROVED" | "DECLINED") => {
-    decisionMutation.mutate(
-      { visitId, decision },
-      {
-        onSuccess: () => {
-          toast.success(
-            `${visitId} ${decision === "APPROVED" ? "approved" : "declined"}.`,
-          );
-          void visitsQuery.refetch();
-        },
-        onError: (error: any) => {
-          toast.error(
-            error?.response?.data?.error?.message ??
-              "Unable to update visit decision.",
-          );
-        },
-      },
-    );
-  };
+  const decisionFlow = useVisitDecisionFlow(() => {
+    void visitsQuery.refetch();
+  });
 
   return (
     <div className="space-y-8">
+      {decisionFlow.dialog}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-white">Host Dashboard</h1>
         <LiveDemoButton />
@@ -371,12 +355,12 @@ export default function HostDashboardPage() {
                       aria-label={`Decision actions for visit ${visit.id}`}
                     >
                       <button
-                        onClick={() => decide(visit.id, "APPROVED")}
-                        disabled={decisionMutation.isPending}
+                        onClick={() => decisionFlow.approve(visit)}
+                        disabled={decisionFlow.isPending}
                         className="ui-btn bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
                         aria-label={`Approve visit for ${visit.guest?.name}`}
                       >
-                        {decisionMutation.isPending ? (
+                        {decisionFlow.isPending ? (
                           <Loader2
                             className="h-3 w-3 animate-spin"
                             aria-hidden="true"
@@ -390,12 +374,12 @@ export default function HostDashboardPage() {
                         Approve
                       </button>
                       <button
-                        onClick={() => decide(visit.id, "DECLINED")}
-                        disabled={decisionMutation.isPending}
+                        onClick={() => decisionFlow.askDecline(visit)}
+                        disabled={decisionFlow.isPending}
                         className="ui-btn ui-btn-danger px-4 py-2 text-xs"
                         aria-label={`Decline visit for ${visit.guest?.name}`}
                       >
-                        {decisionMutation.isPending ? (
+                        {decisionFlow.isPending ? (
                           <Loader2
                             className="h-3 w-3 animate-spin"
                             aria-hidden="true"

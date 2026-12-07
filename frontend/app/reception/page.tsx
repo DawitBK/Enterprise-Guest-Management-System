@@ -19,6 +19,7 @@ import {
   Check,
   Upload,
   Clock,
+  AlertTriangle,
 } from "lucide-react";
 import PaginationControls from "@shared/components/PaginationControls";
 import { MetricCard } from "@shared/components/ui/MetricCard";
@@ -27,7 +28,8 @@ import { Field } from "@shared/components/ui/Field";
 import { CameraScanner } from "@shared/components/ui/CameraScanner";
 import { useScanDocument } from "@features/ocr/hooks";
 import { toast } from "sonner";
-import { useVisitDecision } from "@features/approvals/hooks";
+import { useVisitDecisionFlow } from "@features/approvals/useVisitDecisionFlow";
+import { visitLabel } from "@shared/lib/visit-label";
 import { useRevokeVisitCredential } from "@features/credentials/hooks";
 import { OperationsDashboard } from "@features/operations/components/OperationsDashboard";
 import { OperationsAnalytics } from "@features/operations/components/OperationsAnalytics";
@@ -67,6 +69,10 @@ export default function ReceptionDashboardPage() {
   const [page, setPage] = useState(1);
   const limit = 5;
   const { data, isLoading, isError, error, refetch } = useOperationsDashboard();
+  // Guests still CHECKED_IN after their visit ended. The system never completes them on its own (nobody saw them leave), so reception is the
+  // one who confirms and checks them out; the dashboard counts them as on site until then.
+  const overstayedCheckedIn =
+    data?.alerts.find((alert) => alert.key === "checked-in-overstayed")?.count ?? 0;
   const { isOpen } = useManagementStore();
   const visitsQuery = useVisitsList({ page, limit });
   const checkInMutation = useCheckInVisit();
@@ -76,7 +82,9 @@ export default function ReceptionDashboardPage() {
   );
   const visitsLoading = visitsQuery.isLoading;
   const hasNextPage = page < (visitsQuery.data?.meta?.totalPages ?? 1);
-  const decisionMutation = useVisitDecision();
+  const decisionFlow = useVisitDecisionFlow(() => {
+    void refetch();
+  });
   const revokeMutation = useRevokeVisitCredential();
   const { open } = useManagementStore();
   const prioritizedVisits = useMemo(() => {
@@ -272,7 +280,7 @@ export default function ReceptionDashboardPage() {
       },
       {
         onSuccess: (visit) => {
-          toast.success(`Triage visit created: #${visit.id}`);
+          toast.success(`Triage visit created: ${visitLabel(visit)}`);
           setTriageForm({
             office_id: "",
             department_id: "",
@@ -293,24 +301,6 @@ export default function ReceptionDashboardPage() {
           toast.error(
             error?.response?.data?.error?.message ??
               "Failed to create triage visit.",
-          );
-        },
-      },
-    );
-  };
-
-  const decide = (visitId: number, decision: "APPROVED" | "DECLINED") => {
-    decisionMutation.mutate(
-      { visitId, decision },
-      {
-        onSuccess: () => {
-          toast.success(
-            `${visitId} ${decision === "APPROVED" ? "approved" : "declined"}.`,
-          );
-        },
-        onError: (error: any) => {
-          toast.error(
-            error?.response?.data?.error?.message ?? "Unable to update visit.",
           );
         },
       },
@@ -343,6 +333,7 @@ export default function ReceptionDashboardPage() {
 
   return (
     <div className="space-y-8">
+      {decisionFlow.dialog}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-white">Reception Operations</h1>
         <LiveDemoButton />
@@ -384,10 +375,7 @@ export default function ReceptionDashboardPage() {
         />
         <MetricCard
           label="Currently onsite"
-          value={
-            data?.status_distribution.find((s) => s.status === "CHECKED_IN")
-              ?.count ?? 0
-          }
+          value={data?.summary.checked_in_now ?? 0}
           icon={UserRoundCheck}
           toneClassName="text-emerald-400"
           href="/reception/visits?status=CHECKED_IN"
@@ -400,6 +388,22 @@ export default function ReceptionDashboardPage() {
           href="/reception/visits"
         />
       </section>
+
+      {overstayedCheckedIn > 0 && (
+        <Link
+          href="/reception/visits?status=CHECKED_IN"
+          role="status"
+          className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-sm text-amber-100 transition hover:border-amber-400/60 focus:ring-2 focus:ring-sky-500 outline-none"
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
+          <span>
+            <span className="font-semibold text-white">
+              {overstayedCheckedIn} {overstayedCheckedIn === 1 ? "guest is" : "guests are"} still checked in after the visit ended.
+            </span>{" "}
+            They are counted as on site until someone checks them out. Open the list, confirm who has left, and set them to Completed.
+          </span>
+        </Link>
+      )}
 
       <section
         className="ui-card ui-card-elevated relative z-50 overflow-visible"
@@ -910,7 +914,7 @@ export default function ReceptionDashboardPage() {
                             <button
                               type="button"
                               data-testid={`reception-approve-${visit.id}`}
-                              onClick={() => decide(visit.id, "APPROVED")}
+                              onClick={() => decisionFlow.approve(visit)}
                               className="ui-btn bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
                               aria-label={`Approve visit for ${visit.guest?.name}`}
                             >
@@ -919,7 +923,7 @@ export default function ReceptionDashboardPage() {
                             <button
                               type="button"
                               data-testid={`reception-decline-${visit.id}`}
-                              onClick={() => decide(visit.id, "DECLINED")}
+                              onClick={() => decisionFlow.askDecline(visit)}
                               className="ui-btn ui-btn-danger px-3 py-2 text-xs"
                               aria-label={`Decline visit for ${visit.guest?.name}`}
                             >

@@ -19,9 +19,11 @@ function normalizeUser(raw: any): AdminUser {
   const hostProfile = raw?.host ?? raw?.Host ?? null;
   return {
     id: Number(raw?.id ?? raw?.user_id ?? 0),
-    full_name: raw?.full_name ?? raw?.fullName ?? raw?.name ?? 'No name on file',
-    email: raw?.email ?? raw?.username ?? 'No email on file',
-    phone: raw?.phone ?? raw?.phone_number ?? 'No phone on file',
+    // A missing value stays empty: the screens show their own "on file" wording, and the edit form saves what it holds, so a
+    // placeholder sentence here was written into the user's record by the next Save.
+    full_name: raw?.full_name ?? raw?.fullName ?? raw?.name ?? '',
+    email: raw?.email ?? raw?.username ?? '',
+    phone: raw?.phone ?? raw?.phone_number ?? '',
     office_id:
       raw?.office_id != null
         ? Number(raw.office_id)

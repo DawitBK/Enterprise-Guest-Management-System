@@ -62,7 +62,8 @@ describe('Visit restore authorization scope', () => {
       guest_id: guestUser.id,
       department_id: department.id,
       office_id: officeA.id,
-      status: 'PENDING',
+      // Only a finished visit can be archived (visit-archive.test.ts); a live one answers 409 before the scope question arises.
+      status: 'CANCELLED',
       scheduled_start: new Date('2026-05-01T10:00:00.000Z'),
       scheduled_end: new Date('2026-05-01T11:00:00.000Z'),
       qr_code: randomUUID(),

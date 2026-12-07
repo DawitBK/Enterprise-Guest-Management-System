@@ -74,6 +74,9 @@ export default function VisitDetailPage() {
   const [showMap, setShowMap] = useState(false);
   const feedbackMutation = useSubmitFeedback();
   const [rating, setRating] = useState(0);
+  // Hovering only previews a star. It used to set the rating itself, so a guest who clicked 3 and moved the mouse on to the comment box or
+  // the Submit button across stars 4 and 5 sent 5 stars.
+  const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState("");
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
@@ -196,18 +199,21 @@ export default function VisitDetailPage() {
             </div>
             
             <div className="flex flex-col gap-4 min-w-[300px]">
-              <div className="flex items-center gap-2 justify-center md:justify-start">
+              <div className="flex items-center gap-2 justify-center md:justify-start" role="group" aria-label="Rating out of 5 stars" onMouseLeave={() => setHoverRating(0)}>
                 {[1, 2, 3, 4, 5].map((star) => (
                   <button
                     key={star}
-                    onMouseEnter={() => setRating(star)}
+                    type="button"
+                    aria-label={`${star} out of 5`}
+                    aria-pressed={rating === star}
+                    onMouseEnter={() => setHoverRating(star)}
                     onClick={() => setRating(star)}
                     className="p-1 transition-transform hover:scale-110"
                   >
                     <Star 
                       className={clsx(
                         "h-8 w-8 transition-colors",
-                        star <= rating ? "text-amber-400 fill-amber-400" : "text-slate-700"
+                        star <= (hoverRating || rating) ? "text-amber-400 fill-amber-400" : "text-slate-700"
                       )} 
                     />
                   </button>
@@ -230,8 +236,8 @@ export default function VisitDetailPage() {
                       toast.success("Thank you for your feedback!");
                       setFeedbackSubmitted(true);
                     },
-                    onError: () => {
-                      toast.error("Failed to submit feedback.");
+                    onError: (err: any) => {
+                      toast.error(err?.response?.data?.error?.message ?? "Failed to submit feedback.");
                     }
                   });
                 }}

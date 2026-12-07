@@ -1093,6 +1093,7 @@ export function OperationsDashboard({
 function getAlertRoute(key: string, mode: string) {
   const prefix = mode === "admin" ? "/admin" : "/reception";
   if (key === "pending-overdue") return `${prefix}/visits?status=PENDING`;
+  if (key === "checked-in-overstayed") return `${prefix}/visits?status=CHECKED_IN`;
   if (key === "credentials-expiring")
     return `${prefix}/visits?expiringSoon=true`;
   if (key === "declined-today")

@@ -1127,13 +1127,25 @@ export class UserService {
             await this.authRepository.assignRoles(user.id, roles, transaction);
           }
 
-          // 6. Host Entry & Profile (Sync if office/dept provided)
-          await HostProfile.findOrCreate({
-            where: { user_id: user.id },
-            transaction,
-          });
+          // 6. Host Entry & Profile — only for a row that makes the person a host. Every row used to get one (the office and department
+          // fall back to defaults), so each guest, receptionist and administrator in a spreadsheet became a bookable host: they showed in
+          // the host lists and the booking host picker, and a visit routed to one had nobody who could approve it. createUser and the
+          // role editor already use this rule (isHostRole).
+          const makesHost = normalizeRoles(
+            rolesStr
+              .split(",")
+              .map((r) => r.trim())
+              .filter((r) => r.length > 0),
+          ).some((role) => isHostRole(role));
 
-          if (officeId && departmentId) {
+          if (makesHost) {
+            await HostProfile.findOrCreate({
+              where: { user_id: user.id },
+              transaction,
+            });
+          }
+
+          if (makesHost && officeId && departmentId) {
             const [host] = await Host.findOrCreate({
               where: { user_id: user.id },
               defaults: {
@@ -1168,9 +1180,17 @@ export class UserService {
           if (err instanceof AppError && err.code === ErrorCodes.LICENSE_SEAT_LIMIT) throw err;
           // Since we are in a transaction, one failure rolls back everything.
           // We throw to trigger the withTransaction rollback.
-          throw new Error(
-            `Bulk import failed at ${row.email || "unknown"}: ${err.message}`,
-          );
+          // Every failure used to be wrapped in a plain Error, so a refusal ("Only a super_admin can grant platform-wide super roles",
+          // a 403) and a bad value in the file both came back as HTTP 500 "Internal Error". Keep the status and code of a refusal, and
+          // answer a value the database rejected as the 400 it is; only a genuine fault stays a 500.
+          const where = `Bulk import failed at ${row.email || "unknown"}: ${err.message}`;
+          if (err instanceof AppError) {
+            throw new AppError(where, err.code, err.statusCode);
+          }
+          if (err?.name === "SequelizeValidationError" || err?.name === "SequelizeUniqueConstraintError") {
+            throw new AppError(where, ErrorCodes.INVALID_INPUT, 400);
+          }
+          throw new Error(where);
         }
       }
       await logAudit(

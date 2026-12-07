@@ -320,6 +320,9 @@ export class OperationsService {
         total_guests: dashboardStats.totalGuests,
         vip_guests: dashboardStats.vipGuests,
         active_guests: dashboardStats.activeGuests,
+        // Every visit in CHECKED_IN right now, whatever day it was for. The status distribution below is a 30-day window, so a tile built
+        // from it said 0 on site while older visits were still checked in.
+        checked_in_now: dashboardStats.checkedInNow,
         pending_approvals: dashboardStats.pendingApprovals,
         entries_today: dashboardStats.entriesToday,
         active_credentials: dashboardStats.activeCredentials,
@@ -337,6 +340,16 @@ export class OperationsService {
           count: dashboardStats.overduePending,
           description:
             "Guests are scheduled to arrive, but their requests are still pending a decision.",
+        },
+        {
+          // Never completed on its own: nobody saw this guest leave, so the system does not invent a check-out time. The door controller's
+          // exit scan completes a visit when there is one; the rest wait here for reception to confirm and check the guest out.
+          key: "checked-in-overstayed",
+          severity: dashboardStats.overstayedCheckedIn > 0 ? "warning" : "info",
+          label: "Guests still checked in after their visit ended",
+          count: dashboardStats.overstayedCheckedIn,
+          description:
+            "These guests are counted as on site. Confirm whether they have left and check them out.",
         },
         {
           key: "credentials-expiring",

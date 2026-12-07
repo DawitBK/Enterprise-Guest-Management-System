@@ -30,7 +30,7 @@ import {
   useVisitsList,
 } from "@features/visits/hooks";
 import type { Visit } from "@features/visits/types";
-import { useVisitDecision } from "@features/approvals/hooks";
+import { useVisitDecisionFlow } from "@features/approvals/useVisitDecisionFlow";
 import { useRevokeVisitCredential } from "@features/credentials/hooks";
 import { useOperationsDashboard } from "@features/operations/hooks";
 import { useHosts } from "@features/hosts/hooks";
@@ -42,10 +42,12 @@ import { useManagementStore } from "@state/management.store";
 import {
   VISIT_FILTER_STATUS_KEYS,
   isDecidableVisitStatus,
+  isArchivableVisitStatus,
   manualStatusOptions,
   readableVisitStatus,
 } from "@shared/lib/visit-statuses";
 import { formatDateTime, GMS_TIMEZONE } from "@shared/lib/datetime";
+import { statusWords, visitLabel } from "@shared/lib/visit-label";
 
 import { useArchiveManagedVisit } from "@features/management/hooks";
 import { GMS_LIMITS } from '../../../shared/lib/limits';
@@ -148,7 +150,9 @@ export default function AdminVisitsPage() {
 
   const filteredVisits = visits;
   const hasNextPage = page < (visitsQuery.data?.meta?.totalPages ?? 1);
-  const decisionMutation = useVisitDecision();
+  const decisionFlow = useVisitDecisionFlow(() => {
+    void visitsQuery.refetch();
+  });
   const revokeMutation = useRevokeVisitCredential();
   const updateStatusMutation = useUpdateVisitStatus();
   const reassignMutation = useReassignVisit();
@@ -167,28 +171,10 @@ export default function AdminVisitsPage() {
     };
   }, [dashboardQuery.data]);
 
-  const handleDecision = (
-    visitId: number,
-    decision: "APPROVED" | "DECLINED",
-  ) => {
-    decisionMutation.mutate(
-      { visitId, decision },
-      {
-        onSuccess: () => {
-          toast.success(
-            `${visitId} ${decision === "APPROVED" ? "approved" : "declined"} successfully.`,
-          );
-          void visitsQuery.refetch();
-        },
-        onError: (error: any) => {
-          toast.error(
-            error?.response?.data?.error?.message ??
-              error?.response?.data?.message ??
-              "We could not update the approval decision right now.",
-          );
-        },
-      },
-    );
+  /** The visit number for a toast, looked up in the page that is on screen (falls back to "Visit #id"). */
+  const labelFor = (visitId: number) => {
+    const known = visitsQuery.data?.data?.find((item: { id: number }) => item.id === visitId);
+    return known ? visitLabel(known) : `Visit #${visitId}`;
   };
 
   const handleRevoke = (visitId: number) => {
@@ -196,7 +182,7 @@ export default function AdminVisitsPage() {
       { visitId, reason: "manual_admin_revoke" },
       {
         onSuccess: () => {
-          toast.success(`Credential for visit ${visitId} was revoked.`);
+          toast.success(`Credential for ${labelFor(visitId)} was revoked.`);
           void visitsQuery.refetch();
         },
         onError: (error: any) => {
@@ -215,7 +201,7 @@ export default function AdminVisitsPage() {
       { id: visitId, status: nextStatus },
       {
         onSuccess: () => {
-          toast.success(`Visit ${visitId} moved to ${nextStatus}.`);
+          toast.success(`${labelFor(visitId)} moved to ${statusWords(nextStatus)}.`);
           void visitsQuery.refetch();
         },
         onError: (error: any) => {
@@ -315,6 +301,7 @@ export default function AdminVisitsPage() {
 
   return (
     <div className="space-y-8">
+      {decisionFlow.dialog}
       <section className="ui-hero">
         <h1 className="text-3xl font-semibold tracking-tight text-white">
           Approval and Credential Console
@@ -586,7 +573,7 @@ export default function AdminVisitsPage() {
                       <span
                         className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${resolveStatusBadge(visit.status)}`}
                       >
-                        {visit.status}
+                        {statusWords(visit.status)}
                       </span>
                     </div>
                     <div className="mt-4 grid gap-2 text-xs text-slate-400">
@@ -703,22 +690,22 @@ export default function AdminVisitsPage() {
                             <button
                               type="button"
                               onClick={() =>
-                                handleDecision(visit.id, "APPROVED")
+                                decisionFlow.approve(visit)
                               }
                               className="ui-btn px-3 py-2 text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-                              disabled={decisionMutation.isPending}
+                              disabled={decisionFlow.isPending}
                             >
-                              {decisionMutation.isPending
+                              {decisionFlow.isPending
                                 ? "Working..."
                                 : "Approve"}
                             </button>
                             <button
                               type="button"
                               onClick={() =>
-                                handleDecision(visit.id, "DECLINED")
+                                decisionFlow.askDecline(visit)
                               }
                               className="ui-btn ui-btn-danger px-3 py-2 text-xs font-semibold"
-                              disabled={decisionMutation.isPending}
+                              disabled={decisionFlow.isPending}
                             >
                               Decline
                             </button>
@@ -891,7 +878,7 @@ export default function AdminVisitsPage() {
                             title="Click to reveal internal Database ID"
                           >
                             <span className="font-mono tracking-tighter">
-                              {visit.reference_number || "REF-PENDING"}
+                              {visitLabel(visit)}
                             </span>
                             {revealedIds.has(visit.id) && (
                               <span className="inline-flex items-center rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 animate-in fade-in zoom-in-95">
@@ -913,7 +900,7 @@ export default function AdminVisitsPage() {
                           <p
                             className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${resolveStatusBadge(visit.status)}`}
                           >
-                            {visit.status}
+                            {statusWords(visit.status)}
                           </p>
                         </td>
                         <td className="px-4 py-4">
@@ -953,51 +940,45 @@ export default function AdminVisitsPage() {
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleDecision(visit.id, "APPROVED")
+                                    decisionFlow.approve(visit)
                                   }
                                   className="ui-btn px-3 py-1.5 text-[11px] font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-                                  disabled={decisionMutation.isPending}
+                                  disabled={decisionFlow.isPending}
                                 >
                                   Approve
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleDecision(visit.id, "DECLINED")
+                                    decisionFlow.askDecline(visit)
                                   }
                                   className="ui-btn ui-btn-danger px-3 py-1.5 text-[11px] font-bold"
-                                  disabled={decisionMutation.isPending}
+                                  disabled={decisionFlow.isPending}
                                 >
                                   Decline
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    if (
-                                      confirm(
-                                        "Are you sure you want to archive this visit?",
-                                      )
-                                    ) {
-                                      try {
-                                        await archiveMutation.mutateAsync(
-                                          visit.id,
-                                        );
-                                        toast.success(
-                                          "Visit archived successfully.",
-                                        );
-                                      } catch (err: any) {
-                                        toast.error(
-                                          err?.response?.data?.message ||
-                                            "Failed to archive visit.",
-                                        );
-                                      }
-                                    }
-                                  }}
-                                  className="ui-btn bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50 rounded-xl px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition hover:-translate-y-0.5"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
                               </>
+                            ) : null}
+                            {isArchivableVisitStatus(visit.status) ? (
+                              <button
+                                type="button"
+                                aria-label={`Archive ${visitLabel(visit)}`}
+                                title="Archive this finished visit. It leaves the lists; its history is kept."
+                                disabled={archiveMutation.isPending}
+                                onClick={async () => {
+                                  if (confirm(`Archive ${visitLabel(visit)}? It leaves the lists; its history is kept.`)) {
+                                    try {
+                                      await archiveMutation.mutateAsync(visit.id);
+                                      toast.success(`${visitLabel(visit)} archived.`);
+                                    } catch (err: any) {
+                                      toast.error(err?.response?.data?.error?.message ?? "Failed to archive visit.");
+                                    }
+                                  }
+                                }}
+                                className="ui-btn bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50 rounded-xl px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition hover:-translate-y-0.5"
+                              >
+                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              </button>
                             ) : null}
                           </div>
                         </td>

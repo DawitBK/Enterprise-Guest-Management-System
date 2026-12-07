@@ -25,6 +25,7 @@ import {
   VISIT_STATUS_RESCHEDULED,
 } from "../../core/status/status-catalog";
 import { PLATFORM_ADMIN_EMAIL_PATTERN } from '../../shared/auth/platform-admin';
+import { resolveSortColumn, resolveSortOrder } from "../../core/utils/sorting";
 
 const VISIT_INCLUDE = [
   {
@@ -242,11 +243,16 @@ export class VisitRepository {
     const include = this.buildVisitIncludes(filter);
 
     try {
+      // `sort_by` / `sort_order` were accepted by the query schema and the client types but never used here, so every list came back
+      // newest-created first whatever was asked. Same allow-list helper the other six list endpoints use (an unknown column falls back).
+      const sortColumn = resolveSortColumn(Visit, filter?.sort_by);
+      const sortDirection = resolveSortOrder(filter?.sort_order);
       const { rows, count } = await Visit.findAndCountAll({
         where,
         limit,
         offset,
-        order: [["created_at", "DESC"]],
+        // `id` last keeps pages stable when several visits share the sort value.
+        order: [[sortColumn, sortDirection], ["id", "DESC"]],
         distinct: true,
         subQuery: false,
         include: include as any,
@@ -301,12 +307,12 @@ export class VisitRepository {
     } as any) as unknown as Promise<{ day: string; count: number }[]>;
   }
 
-  public async softDelete(id: number) {
-    return Visit.destroy({ where: { id } });
+  public async softDelete(id: number, transaction?: Transaction) {
+    return Visit.destroy({ where: { id }, transaction });
   }
 
-  public async restore(id: number) {
-    return Visit.restore({ where: { id } });
+  public async restore(id: number, transaction?: Transaction) {
+    return Visit.restore({ where: { id }, transaction });
   }
 
   public async findAllWithDeleted(filter: any, limit: number, offset: number) {

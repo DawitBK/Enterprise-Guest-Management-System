@@ -45,6 +45,7 @@ import { useOperationsDashboard } from '@features/operations/hooks';
 import { StatusBadge, readableStatus } from '@shared/components/ui/StatusBadge';
 import { isAdminRole, isHostRole, isReceptionRole } from '@shared/lib/roles';
 import { VISIT_FILTER_STATUS_KEYS, manualStatusOptions } from '@shared/lib/visit-statuses';
+import { statusWords, visitLabel } from '@shared/lib/visit-label';
 import { useManagementStore } from '@state/management.store';
 import { DEFAULT_PAGE_SIZE } from '@shared/lib/pagination';
 import { GMS_LIMITS } from '../../../shared/lib/limits';
@@ -129,7 +130,8 @@ export default function ReceptionVisitsPage() {
       { id: visitId, status: nextStatus },
       {
         onSuccess: () => {
-          toast.success(`Visit ${visitId} updated to ${nextStatus}.`);
+          const known = visitsQuery.data?.data?.find((item: { id: number }) => item.id === visitId);
+          toast.success(`${known ? visitLabel(known) : `Visit #${visitId}`} updated to ${statusWords(nextStatus)}.`);
           void visitsQuery.refetch();
         },
         onError: (err: any) => {

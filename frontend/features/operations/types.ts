@@ -4,6 +4,7 @@ export interface OperationsDashboard {
     total_guests: number;
     vip_guests: number;
     active_guests: number;
+    checked_in_now: number;
     pending_approvals: number;
     entries_today: number;
     active_credentials: number;

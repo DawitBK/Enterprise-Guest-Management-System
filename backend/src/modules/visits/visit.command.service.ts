@@ -50,6 +50,7 @@ import {
   VISIT_STATUS_REASSIGNED,
   VISIT_STATUS_REASSIGNED_RESCHEDULED,
   VISIT_STATUS_RESCHEDULED,
+  TERMINAL_VISIT_LIFECYCLE_STATUSES,
 } from "../../core/status/status-catalog";
 
 /**
@@ -1315,12 +1316,42 @@ export class VisitCommandService {
     });
   }
 
-  public async archiveVisit(id: number) {
-    return this.repository.softDelete(id);
+  /**
+   * Archiving hides a visit from every list (it is a soft delete). It used to work on ANY visit, and the admin board offered it exactly on the
+   * live ones (pending, escalated, approved): an approved visit vanished while its access code stayed active and its slot was freed, and the
+   * guest was never told. A live visit is ended by cancelling or declining it (guest told, code withdrawn); only a finished one is archived.
+   * Neither archive nor restore left a trace of who did it; both now write an audit entry in the same transaction. The office-scope check is
+   * the caller's (VisitService), which reads the visit as the actor first.
+   */
+  public async archiveVisit(id: number, actor?: VisitActor) {
+    return withTransaction(async (t) => {
+      const visit = await this.repository.findById(id, t);
+      if (!visit) throw new AppError("Visit not found", ErrorCodes.VISIT_NOT_FOUND, 404);
+      const status = String((visit as any).status);
+      if (!(TERMINAL_VISIT_LIFECYCLE_STATUSES as readonly string[]).includes(status)) {
+        throw new AppError(
+          "Only a finished visit can be archived. Cancel or decline this one first, so the guest is told and the access code is withdrawn.",
+          ErrorCodes.INVALID_OPERATION,
+          409,
+        );
+      }
+      await this.repository.softDelete(id, t);
+      await logAudit(actor?.id ?? 0, "VISIT_ARCHIVED", "Visit", id, { status, archived: false }, { status, archived: true }, t);
+      return { archived: true };
+    });
   }
 
-  public async restoreVisit(id: number) {
-    return this.repository.restore(id);
+  public async restoreVisit(id: number, actor?: VisitActor) {
+    return withTransaction(async (t) => {
+      const visit = await this.repository.findByIdIncludingDeleted(id, t);
+      if (!visit) throw new AppError("Visit not found", ErrorCodes.VISIT_NOT_FOUND, 404);
+      if (!(visit as any).deleted_at) {
+        throw new AppError("This visit is not archived.", ErrorCodes.INVALID_OPERATION, 409);
+      }
+      await this.repository.restore(id, t);
+      await logAudit(actor?.id ?? 0, "VISIT_RESTORED", "Visit", id, { archived: true }, { archived: false }, t);
+      return { restored: true };
+    });
   }
 
   /**

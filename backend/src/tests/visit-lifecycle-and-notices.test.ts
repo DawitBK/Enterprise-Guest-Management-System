@@ -318,6 +318,31 @@ describe('visit lifecycle sweeper and notices on the real database', () => {
       expect((await notices('host', 'VISIT_REMINDER_HOST')).length).toBe(1);
     });
 
+    it('tells the host once when the guest e-mail fails and the queue retries the job (3 attempts), but still retries the e-mail', async () => {
+      await clearNotices();
+      const { id } = await makeVisit({ status: 'APPROVED', start: 1, end: 2, grace: 1.25 });
+      // attempts 1 and 2: the mail server is down; attempt 3: it answers. The host step used to run again on every attempt.
+      send.mockReset().mockRejectedValueOnce(new Error('SMTP down') as never).mockRejectedValueOnce(new Error('SMTP down') as never).mockResolvedValue(undefined as never);
+      await expect(remind(id, 1)).rejects.toThrow('SMTP down');
+      await expect(remind(id, 1)).rejects.toThrow('SMTP down');
+      await remind(id, 1);
+      expect(send).toHaveBeenCalledTimes(3);
+      expect((await notices('host', 'VISIT_REMINDER_HOST')).length).toBe(1);
+    });
+
+    it('a visit moved to a later time is a new arrival and gets its own host notice', async () => {
+      await clearNotices();
+      send.mockReset().mockResolvedValue(undefined as never);
+      const { id } = await makeVisit({ status: 'APPROVED', start: 1, end: 2, grace: 1.25 });
+      await remind(id, 1);
+      await sequelize.query(
+        `UPDATE visits SET scheduled_start = scheduled_start + interval '3 hours', scheduled_end = scheduled_end + interval '3 hours' WHERE id = :id`,
+        { replacements: { id } },
+      );
+      await remind(id, 4);
+      expect((await notices('host', 'VISIT_REMINDER_HOST')).length).toBe(2);
+    });
+
     it('sends nothing for a visit that was cancelled, or moved to another time, since the reminder was queued', async () => {
       await clearNotices();
       send.mockReset().mockResolvedValue(undefined as never);

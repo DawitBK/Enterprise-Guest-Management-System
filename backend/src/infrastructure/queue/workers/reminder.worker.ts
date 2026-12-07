@@ -2,6 +2,7 @@ import { Job, Worker } from 'bullmq';
 import { Visit, User, Host } from '../../database/models';
 import { NotificationDomainService } from '../../../modules/notifications/notification.service';
 import { redisClient } from '../../cache/redis.client';
+import { sequelize } from '../../database/sequelize';
 import { logger } from '../../../core/logger/logger';
 import { QUEUE_NAMES } from '../queue';
 import { trackJob } from './worker-observability';
@@ -61,17 +62,30 @@ export async function processReminderJobData(data: any): Promise<void> {
   }
 
   // The job is named a host reminder (the payload carries the host) but only the guest was ever written to.
+  // The queue gives every job three attempts (30 s, then 60 s apart) and the guest e-mail below is what usually fails (SMTP down), so
+  // this step runs again on each retry: the host got the same "Guest arriving soon" notice three times for one visit (seen 2026-12-07 on
+  // visit 114 in the walk-through). One notice per visit and start time: a visit moved to a later time is a new start and gets its own.
   try {
     const hostRow = v.assigned_host_id ? await Host.findByPk(Number(v.assigned_host_id), { attributes: ['user_id'] }) : null;
     const hostUserId = hostRow ? Number((hostRow as any).user_id) : null;
     if (hostUserId) {
-      await new NotificationDomainService().createNotification(
-        hostUserId,
-        'Guest arriving soon',
-        `${v.guest.full_name ?? 'Your guest'} is due at ${new Date(v.scheduled_start).toLocaleTimeString()} (visit ${v.reference_number ?? visitId}).`,
-        'VISIT_REMINDER_HOST',
-        { visit_id: visitId },
+      const startIso = new Date(v.scheduled_start).toISOString();
+      const [already]: any = await sequelize.query(
+        `SELECT 1 FROM notifications
+          WHERE user_id = :userId AND type = 'VISIT_REMINDER_HOST'
+            AND metadata->>'visit_id' = :visitId AND metadata->>'scheduled_start' = :startIso
+          LIMIT 1`,
+        { replacements: { userId: hostUserId, visitId: String(visitId), startIso } },
       );
+      if (already.length === 0) {
+        await new NotificationDomainService().createNotification(
+          hostUserId,
+          'Guest arriving soon',
+          `${v.guest.full_name ?? 'Your guest'} is due at ${new Date(v.scheduled_start).toLocaleTimeString()} (visit ${v.reference_number ?? visitId}).`,
+          'VISIT_REMINDER_HOST',
+          { visit_id: visitId, scheduled_start: startIso },
+        );
+      }
     }
   } catch (err) {
     logger.warn({ err, visitId }, 'Reminder: could not notify the host');

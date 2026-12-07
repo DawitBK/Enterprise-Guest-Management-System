@@ -15,7 +15,7 @@ import {
   XCircle,
   Loader2,
 } from "lucide-react";
-import { useVisitDecision } from "@features/approvals/hooks";
+import { useVisitDecisionFlow } from "@features/approvals/useVisitDecisionFlow";
 import { useVisitsList } from "@features/visits/hooks";
 import { useManagementStore } from "@state/management.store";
 import type { VisitManagementAction } from "@state/management.store";
@@ -85,27 +85,13 @@ export default function HostVisitsPage() {
   }, [data?.data]);
 
   const totalPages = data?.meta?.totalPages ?? 1;
-  const decisionMutation = useVisitDecision();
-
-  const decide = (visitId: number, decision: "APPROVED" | "DECLINED") => {
-    decisionMutation.mutate(
-      { visitId, decision },
-      {
-        onSuccess: () => {
-          toast.success(`${visitId} ${decision === "APPROVED" ? "approved" : "declined"}.`);
-          void refetch();
-        },
-        onError: (error: any) => {
-          toast.error(
-            error?.response?.data?.error?.message ?? "Unable to update visit decision.",
-          );
-        },
-      },
-    );
-  };
+  const decisionFlow = useVisitDecisionFlow(() => {
+    void refetch();
+  });
 
   return (
     <div className="space-y-8">
+      {decisionFlow.dialog}
       <section className="ui-hero" aria-label="Host visits management">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3">
@@ -401,11 +387,11 @@ export default function HostVisitsPage() {
                                   {isDecidableVisitStatus(visit.status) && (
                                     <div className="flex gap-2">
                                       <button
-                                        onClick={() => decide(visit.id, "APPROVED")}
-                                        disabled={decisionMutation.isPending}
+                                        onClick={() => decisionFlow.approve(visit)}
+                                        disabled={decisionFlow.isPending}
                                         className="ui-btn ui-btn-primary flex-1 py-2 text-xs font-bold uppercase tracking-widest"
                                       >
-                                        {decisionMutation.isPending ? (
+                                        {decisionFlow.isPending ? (
                                           <Loader2 className="h-3 w-3 animate-spin mr-1" />
                                         ) : (
                                           <CheckCircle2 className="h-3 w-3 mr-1" />
@@ -413,11 +399,11 @@ export default function HostVisitsPage() {
                                         Approve
                                       </button>
                                       <button
-                                        onClick={() => decide(visit.id, "DECLINED")}
-                                        disabled={decisionMutation.isPending}
+                                        onClick={() => decisionFlow.askDecline(visit)}
+                                        disabled={decisionFlow.isPending}
                                         className="ui-btn ui-btn-danger flex-1 py-2 text-xs font-bold uppercase tracking-widest"
                                       >
-                                        {decisionMutation.isPending ? (
+                                        {decisionFlow.isPending ? (
                                           <Loader2 className="h-3 w-3 animate-spin mr-1" />
                                         ) : (
                                           <XCircle className="h-3 w-3 mr-1" />

@@ -26,6 +26,9 @@ export const useVisitDecision = () => {
       queryClient.invalidateQueries({ queryKey: ['visits'] });
       // Newly recorded decision has to show up in the history panel.
       queryClient.invalidateQueries({ queryKey: ['visit-approvals'] });
+      // The counters, queue and activity feed come from the operations dashboard; the open visit panel from visit-detail.
+      queryClient.invalidateQueries({ queryKey: ['operations-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['visit-detail'] });
     },
   });
 };

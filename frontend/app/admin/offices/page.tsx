@@ -33,12 +33,14 @@ import { Upload } from "lucide-react";
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
 import { GMS_LIMITS } from '../../../shared/lib/limits';
+/** The zones the dropdown offers; a stored value outside this list is added to the dropdown so the form never shows a zone it does not hold. */
+const KNOWN_TIMEZONES = ["UTC", "Africa/Nairobi", "UTC"];
 const emptyForm: OfficePayload = {
   name: "",
   address: "",
   city: "",
   country: "",
-  timezone: "Africa/Nairobi",
+  timezone: "UTC",
   latitude: undefined,
   longitude: undefined,
 };
@@ -143,7 +145,7 @@ function AdminOfficesContent() {
       address: office.address,
       city: office.city,
       country: office.country,
-      timezone: office.timezone,
+      timezone: office.timezone ?? "",
       active: office.active,
       latitude: office.latitude,
       longitude: office.longitude,
@@ -300,7 +302,9 @@ function AdminOfficesContent() {
                           </span>
                           <span className="inline-flex items-center gap-2">
                             <Globe2 className="h-4 w-4" />
-                            {office.timezone}
+                            {office.timezone || (
+                              <span className="text-amber-300">Timezone not set: slot times use UTC. Edit to choose one.</span>
+                            )}
                           </span>
                         </div>
                       </div>
@@ -433,8 +437,11 @@ function AdminOfficesContent() {
               className="ui-input"
               required
             >
-              <option value="Africa/Nairobi">East Africa Time (EAT)</option>
+              {!form.timezone && <option value="">Choose a timezone (not set: slot times use UTC)</option>}
+              <option value="UTC">East Africa Time (EAT), Example City</option>
+              <option value="Africa/Nairobi">East Africa Time (EAT), Nairobi</option>
               <option value="UTC">UTC</option>
+              {form.timezone && !KNOWN_TIMEZONES.includes(form.timezone) && <option value={form.timezone}>{form.timezone}</option>}
             </select>
           </Field>
 

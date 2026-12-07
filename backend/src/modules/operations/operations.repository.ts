@@ -86,6 +86,11 @@ export class OperationsRepository {
           WHERE v.status = 'PENDING'
             AND v.scheduled_start < :nowDate
         )::int AS overdue_pending,
+        COUNT(*) FILTER (WHERE v.status = 'CHECKED_IN')::int AS checked_in_now,
+        COUNT(*) FILTER (
+          WHERE v.status = 'CHECKED_IN'
+            AND v.scheduled_end < :nowDate
+        )::int AS overstayed_checked_in,
         (SELECT COUNT(*)::int
           FROM access_credentials ac
           JOIN visits cv ON cv.id = ac.visit_id
@@ -134,6 +139,8 @@ export class OperationsRepository {
       activeCredentials: Number(stats?.active_credentials ?? 0),
       declinedToday: Number(stats?.declined_today ?? 0),
       overduePending: Number(stats?.overdue_pending ?? 0),
+      checkedInNow: Number(stats?.checked_in_now ?? 0),
+      overstayedCheckedIn: Number(stats?.overstayed_checked_in ?? 0),
       expiringSoon: Number(stats?.expiring_soon ?? 0),
       declinedTotal: Number(stats?.declined_total ?? 0),
       expiredTotal: Number(stats?.expired_total ?? 0),

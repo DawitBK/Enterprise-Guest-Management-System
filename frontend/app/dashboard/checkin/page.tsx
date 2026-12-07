@@ -47,7 +47,8 @@ export default function CheckinPage() {
   const limit = 5;
 
   const { mutate, isPending } = useCheckInVisit();
-  const approvedVisitsQuery = useVisitsList({ page, limit, status: 'APPROVED' });
+  // Soonest arrival first: the list used to come back newest-created first, which put the guest due now under visits for later days.
+  const approvedVisitsQuery = useVisitsList({ page, limit, status: 'APPROVED', sort_by: 'scheduled_start', sort_order: 'ASC' });
   const recentApproved = useMemo(() => approvedVisitsQuery.data?.data ?? [], [approvedVisitsQuery.data]);
   const hasNextPage = page < (approvedVisitsQuery.data?.meta?.totalPages ?? 1);
   const officeIds = useMemo(

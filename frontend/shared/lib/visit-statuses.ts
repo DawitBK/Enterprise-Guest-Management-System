@@ -254,13 +254,15 @@ export const ACTIVE_STATUSES: VisitStatusKey[] = [
   "IN_PROGRESS",
 ];
 
-/** Statuses that are terminal (no further transitions) */
-export const TERMINAL_STATUSES: VisitStatusKey[] = [
-  "COMPLETED",
-  "CANCELLED",
-  "DECLINED",
-  "EXPIRED",
-];
+/**
+ * Statuses that are terminal (no further transitions). Mirrors the backend's TERMINAL_VISIT_LIFECYCLE_STATUSES (NO_SHOW was missing here);
+ * visit-status-parity.test.ts fails on any difference. Only a finished visit can be archived (the server refuses a live one), so the
+ * Archive button is offered on these and no others.
+ */
+export const TERMINAL_VISIT_STATUS_KEYS = ["CANCELLED", "DECLINED", "COMPLETED", "EXPIRED", "NO_SHOW"] as const;
+export const TERMINAL_STATUSES: VisitStatusKey[] = [...TERMINAL_VISIT_STATUS_KEYS];
+export const isArchivableVisitStatus = (status?: string | null) =>
+  (TERMINAL_VISIT_STATUS_KEYS as readonly string[]).includes(String(status));
 
 /**
  * Get the status metadata for a given status string.
