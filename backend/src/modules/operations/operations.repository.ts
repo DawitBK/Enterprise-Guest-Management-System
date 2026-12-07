@@ -1,4 +1,5 @@
 import { Op, QueryTypes, literal } from "sequelize";
+import { hideFromAuditWhere } from "../../shared/auth/platform-admin";
 import { logger } from "../../core/logger/logger";
 import {
   AccessCredential,
@@ -1190,8 +1191,12 @@ export class OperationsRepository {
     },
     page: number,
     limit: number,
+    viewerIsPlatformAdmin = false,
   ) {
-    const where: Record<string, any> = {};
+    const where: Record<PropertyKey, any> = {};
+    // The platform administrator's own rows, and the rows about it, are the platform administrator's to see and nobody else's (shared/auth/platform-admin.ts).
+    // Hidden here, in the query, so the page count and the total are the viewer's own too.
+    if (!viewerIsPlatformAdmin) where[Op.and] = hideFromAuditWhere();
     if (filters.entity) {
       where.entity = filters.entity;
     }

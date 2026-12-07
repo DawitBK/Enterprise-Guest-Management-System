@@ -301,6 +301,7 @@ export class CredentialService {
         "Visit Access Ready",
         "Your visit has been approved and your access credential is now active.",
         "CREDENTIAL_ACTIVE",
+        { visit_id: visitId },
       );
 
       // Pulse an event to the outbox so the frontend (realtime gateway) can update the UI

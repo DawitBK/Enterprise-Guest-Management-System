@@ -1,4 +1,4 @@
-import { Op, literal } from "sequelize";
+import { Op, literal, Transaction } from "sequelize";
 import { AppError } from "../../core/errors/AppError";
 import { ErrorCodes } from "../../core/errors/errorCodes";
 import { HostService } from "../hosts/host.service";
@@ -121,7 +121,7 @@ export class VisitScopePolicy {
     return filter;
   }
 
-  public async assertActorCanViewVisit(visit: any, actor: VisitActor) {
+  public async assertActorCanViewVisit(visit: any, actor: VisitActor, transaction?: Transaction) {
     const roles = normalizeRoles(actor.roles ?? []);
     if (isSuperAdmin(roles) || isSuperReception(roles) || isSuperHost(roles)) {
       return;
@@ -140,7 +140,7 @@ export class VisitScopePolicy {
     }
 
     if (roles.some(isHostRole)) {
-      const host = await this.hostService.getHostByUserId(actor.id);
+      const host = await this.hostService.getHostByUserId(actor.id, transaction);
       const hostId = Number((host as any).id);
       const isCurrentHost = Number(visit.assigned_host_id ?? visit.TimeSlot?.host_id) === hostId;
       const isPastHost = Array.isArray(visit.assignments) && visit.assignments.some((a: any) => Number(a.host_id) === hostId);
@@ -164,7 +164,7 @@ export class VisitScopePolicy {
     }
   }
 
-  public async assertActorCanManageVisit(visit: any, actor: VisitActor) {
+  public async assertActorCanManageVisit(visit: any, actor: VisitActor, transaction?: Transaction) {
     const roles = normalizeRoles(actor.roles ?? []);
     if (isSuperAdmin(roles) || isSuperReception(roles) || isSuperHost(roles)) {
       return;
@@ -183,7 +183,7 @@ export class VisitScopePolicy {
     }
 
     if (roles.some(isHostRole)) {
-      const host = await this.hostService.getHostByUserId(actor.id);
+      const host = await this.hostService.getHostByUserId(actor.id, transaction);
       const hostId = Number((host as any).id);
       const isCurrentHost = Number(visit.assigned_host_id ?? visit.TimeSlot?.host_id) === hostId;
       const isPastHost = Array.isArray(visit.assignments) && visit.assignments.some((a: any) => Number(a.host_id) === hostId);

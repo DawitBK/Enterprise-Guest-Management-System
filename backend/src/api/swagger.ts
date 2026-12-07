@@ -998,6 +998,9 @@ Object.assign(swaggerSpec.paths, {
   "/auth/verify-password": {
     post: { tags: ["Auth"], summary: "Verify current-user password", security: [{ bearerAuth: [] }] },
   },
+  "/internal/sso/users/by-email/{email}/roles": {
+    put: { tags: ["Internal"], summary: "Set a person's GMS roles from SSO: the exact set replaces the stored one (internal key, loopback only)" },
+  },
   "/checkin/manual": {
     post: { tags: ["Check-in"], summary: "Manually check in a visit when UniFi confirmation is unavailable", security: [{ bearerAuth: [] }] },
   },

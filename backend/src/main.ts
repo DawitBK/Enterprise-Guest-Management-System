@@ -14,6 +14,7 @@ import { captureException, initializeSentry } from './shared/services/sentry.ser
 import { validateSendGridFromEmail } from './shared/services/sendgrid.service';
 import { UniFiAccessPollerService } from './modules/unifi-webhooks/unifi-access-poller.service';
 import { DetectStaleVisitsInteractor } from './modules/visits/use-cases/DetectStaleVisitsInteractor';
+import { VisitLifecycleSweeper } from './modules/visits/visit-lifecycle.sweeper';
 import { licenseStore } from './modules/license/license.store';
 import './modules/auth/auth.events';
 import './modules/visits/visit.events';
@@ -129,6 +130,19 @@ const startServer = async () => {
       });
     }, 5 * 60 * 1000); // 5-minute heartbeat
 
+    // Backs up the timed visit rules (host SLA, no-show, expiry) so a lost or never-queued job cannot leave a visit open forever.
+    const lifecycleSweeper = new VisitLifecycleSweeper();
+    const runLifecycleSweep = () => {
+      lifecycleSweeper.run().catch((err: Error) => {
+        logger.error({ err, module: 'lifecycle', action: 'sweep' }, 'Visit lifecycle sweep failed');
+        captureException(err, { module: 'lifecycle', action: 'sweep' });
+      });
+    };
+    const lifecycleSweepInterval = appConfig.visitSweep.intervalMs > 0
+      ? setInterval(runLifecycleSweep, appConfig.visitSweep.intervalMs)
+      : null;
+    const lifecycleSweepFirstRun = lifecycleSweepInterval ? setTimeout(runLifecycleSweep, 30_000) : null;
+
     if (outboxInterval) {
       logger.info({ intervalMs: appConfig.outbox.pollIntervalMs }, 'Outbox polling enabled in API process');
     } else {
@@ -150,6 +164,8 @@ const startServer = async () => {
       
       if (outboxInterval) clearInterval(outboxInterval);
       if (staleVisitInterval) clearInterval(staleVisitInterval);
+      if (lifecycleSweepInterval) clearInterval(lifecycleSweepInterval);
+      if (lifecycleSweepFirstRun) clearTimeout(lifecycleSweepFirstRun);
       licenseStore.stop();
       
       // 1. Stop External Pollers

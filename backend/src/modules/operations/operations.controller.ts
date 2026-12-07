@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { isPlatformAdminEmail } from "../../shared/auth/platform-admin";
 import { sendSuccess, sendPaginated } from "../../core/utils/helpers";
 import { OperationsService } from "./operations.service";
 import { operationsService as defaultOperationsService } from "../../composition";
@@ -103,15 +104,19 @@ export class OperationsController {
   };
 
   public getAuditLogs = async (req: Request, res: Response) => {
-    const { logs, meta } = await this.operationsService.getAuditLogs({
-      entity: req.query.entity as string | undefined,
-      action: req.query.action as string | undefined,
-      userId: toOptionalNumber(req.query.userId),
-      from: req.query.from as string | undefined,
-      to: req.query.to as string | undefined,
-      page: toOptionalNumber(req.query.page),
-      limit: toOptionalNumber(req.query.limit),
-    });
+    const { logs, meta } = await this.operationsService.getAuditLogs(
+      {
+        entity: req.query.entity as string | undefined,
+        action: req.query.action as string | undefined,
+        userId: toOptionalNumber(req.query.userId),
+        from: req.query.from as string | undefined,
+        to: req.query.to as string | undefined,
+        page: toOptionalNumber(req.query.page),
+        limit: toOptionalNumber(req.query.limit),
+      },
+      // Only the platform administrator is shown its own rows (the rest of the trail is the same for everyone).
+      isPlatformAdminEmail(req.user?.email),
+    );
     sendPaginated(res, logs, meta);
   };
 }

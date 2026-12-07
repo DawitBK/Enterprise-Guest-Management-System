@@ -26,6 +26,7 @@ import { isAdminRole, isHostRole, isReceptionRole } from "@shared/lib/roles";
 import { BookVisitOnboardingModal } from "@features/visits/components/BookVisitOnboardingModal";
 import { LiveDemoButton } from "@shared/components/LiveDemoButton";
 import { buildPieStops } from '@shared/lib/pie-stops';
+import { isDecidableVisitStatus } from '@shared/lib/visit-statuses';
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
 export default function DashboardPage() {
@@ -374,7 +375,7 @@ export default function DashboardPage() {
                       View Details
                     </Link>
                     
-                    {canManage && visit.status === "PENDING" && (
+                    {canManage && isDecidableVisitStatus(visit.status) && (
                       <div className="flex gap-2">
                         <button
                           type="button"

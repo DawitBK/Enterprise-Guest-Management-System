@@ -1,4 +1,7 @@
+import { Op } from 'sequelize';
 import { NotificationRepository } from './notification.repository';
+import { logger } from '../../core/logger/logger';
+import { excludePlatformAdminsWhere } from '../../shared/auth/platform-admin';
 import { EventTypes } from '../../infrastructure/events/eventTypes';
 import { AppError } from '../../core/errors/AppError';
 import { ErrorCodes } from '../../core/errors/errorCodes';
@@ -96,29 +99,28 @@ export class NotificationDomainService {
     officeId?: number,
     metadata?: Record<string, unknown>
   ) {
-    const { UserRole, Role, User } = require('../../infrastructure/database/models');
-    
-    const staff = await UserRole.findAll({
-      include: [
-        { model: Role, as: 'role', where: { name: roleNames } },
-        { 
-          model: User, 
-          as: 'user', 
-          required: true,
-          where: officeId ? { office_id: officeId } : {}
-        },
-      ],
+    const { Role, User } = require('../../infrastructure/database/models');
+
+    // This used to query UserRole with `include: [{ model: Role, as 'role' }, { model: User, as 'user' }]`. UserRole has no such
+    // associations (the only ones are User <-> Role through it, as 'roles'), so the query threw "Role is not associated to UserRole"
+    // every time: no role-addressed notice (VIP escalation alert, guest declined a reschedule, reception SLA) ever reached anyone, and
+    // tests that mocked this method could not see it. Ask for the users, with their roles, instead.
+    const staff = await User.findAll({
+      attributes: ['id'],
+      where: {
+        status: 'ACTIVE',
+        ...(officeId ? { office_id: officeId } : {}),
+        // The platform administrator is in no list of people and receives nobody's notices (shared/auth/platform-admin.ts).
+        [Op.and]: [excludePlatformAdminsWhere()],
+      },
+      include: [{ model: Role, as: 'roles', attributes: [], through: { attributes: [] }, where: { name: roleNames }, required: true }],
     }) as any[];
 
     await Promise.all(
-      staff.map(ur => 
-        this.createNotification(
-          Number(ur.user_id),
-          title,
-          message,
-          type,
-          metadata
-        ).catch(() => {})
+      staff.map((user) =>
+        this.createNotification(Number(user.id), title, message, type, metadata).catch((err: unknown) => {
+          logger.warn({ err, userId: Number(user.id), type }, 'notifyRoles: could not notify one recipient');
+        })
       )
     );
   }

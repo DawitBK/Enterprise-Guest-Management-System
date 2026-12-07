@@ -209,6 +209,7 @@ export class UserService {
     if (!user)
       throw new AppError("User not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
     this.assertActorCanAccessUser(actor, mapUserToDTO(user));
+    this.assertNotDestroyingPlatformAdmin(user, { remove: true });
 
     await this.repository.softDelete(id);
     return true;
@@ -236,6 +237,11 @@ export class UserService {
       throw new AppError("User not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
     }
     this.assertActorCanAccessUser(actor, mapUserToDTO(user));
+    this.assertNotDestroyingPlatformAdmin(user, {
+      status: payload.status ?? (payload.active === false ? "INACTIVE" : undefined),
+      email: payload.email,
+      roles: payload.roles,
+    });
 
     const beforeSnapshot = userAuditSnapshot(mapUserToDTO(user));
 
@@ -503,6 +509,7 @@ export class UserService {
       throw new AppError("User not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
     }
     this.assertActorCanAccessUser(actor, mapUserToDTO(targetUser));
+    this.assertNotDestroyingPlatformAdmin(targetUser, { roles: normalizedRoles });
 
     // SSO is the role system-of-record (directive §6.3) — write through to it
     // first and fail closed. `guest` is excluded: it's a GMS business record,
@@ -849,6 +856,26 @@ export class UserService {
     }
 
     return undefined;
+  }
+
+  /**
+   * The platform administrator is invincible (shared/auth/platform-admin.ts). Everyone else already gets "user not found" for it; this is the case that remains,
+   * the account acting on itself: it may change its own details, but it cannot delete, disable, rename away from its marker or lose its super role by any
+   * route of this service (the database refuses the same things, migration 20261203000000).
+   */
+  private assertNotDestroyingPlatformAdmin(
+    target: { email?: unknown },
+    change: { remove?: boolean; status?: string; email?: string; roles?: string[] },
+  ) {
+    if (!isPlatformAdminEmail(target.email)) return;
+    const destroys =
+      change.remove === true ||
+      (change.status !== undefined && change.status !== "ACTIVE") ||
+      (change.email !== undefined && !isPlatformAdminEmail(change.email)) ||
+      (change.roles !== undefined && !normalizeRoles(change.roles).includes("super_admin"));
+    if (destroys) {
+      throw new AppError("This account cannot be changed that way.", ErrorCodes.AUTH_FORBIDDEN, 403);
+    }
   }
 
   private assertActorCanAccessUser(

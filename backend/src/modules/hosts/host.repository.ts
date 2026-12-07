@@ -11,7 +11,8 @@ import { AccessCredential } from "../../infrastructure/database/models/AccessCre
 import { Service } from "../../infrastructure/database/models/Service";
 import { Role } from "../../infrastructure/database/models/Role";
 import { ServiceHost } from "../../infrastructure/database/models/ServiceHost";
-import { Op } from "sequelize";
+import { Op, Transaction } from "sequelize";
+import { excludePlatformAdminsWhere } from "../../shared/auth/platform-admin";
 import { sequelize } from "../../infrastructure/database/sequelize";
 import { ServiceRepository } from "../services/service.repository";
 import {
@@ -45,6 +46,8 @@ export class HostRepository {
 
     const userWhere: any = {};
     const roleWhere: any = {};
+    // The platform administrator is in no list of people, as a host either (shared/auth/platform-admin.ts).
+    userWhere[Op.and] = [excludePlatformAdminsWhere()];
 
     if (filters.search) {
       userWhere[Op.or] = [
@@ -265,8 +268,9 @@ export class HostRepository {
     });
   }
 
-  public async findByUserId(userId: number) {
+  public async findByUserId(userId: number, transaction?: Transaction) {
     return Host.findOne({
+      transaction,
       where: { user_id: userId },
       include: [
         {

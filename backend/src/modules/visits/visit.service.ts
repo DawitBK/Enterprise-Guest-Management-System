@@ -41,8 +41,8 @@ export class VisitService {
    * @param actor The actor requesting the data (contains ID and roles).
    * @returns The scoped visit record.
    */
-  public async getVisitForActor(id: number, actor: VisitActor) {
-    return this.queryService.getVisitForActor(id, actor);
+  public async getVisitForActor(id: number, actor: VisitActor, transaction?: Transaction) {
+    return this.queryService.getVisitForActor(id, actor, transaction);
   }
 
   /**
@@ -155,7 +155,7 @@ export class VisitService {
   public async escalateVisit(
     visitId: number,
     actor: VisitActor,
-    payload: { reason?: string },
+    payload: { reason?: string; target_host_id?: number },
   ) {
     return this.commandService.escalateVisit(visitId, actor, payload);
   }

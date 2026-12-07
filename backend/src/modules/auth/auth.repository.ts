@@ -106,6 +106,26 @@ export class AuthRepository {
     return this.findUserById(userId, transaction);
   }
 
+  /** Which of these role names exist in the `roles` table. Unlike ensureRoleByName it never creates one. */
+  public async findExistingRoleNames(names: string[], transaction?: Transaction): Promise<string[]> {
+    if (names.length === 0) return [];
+    const rows = await Role.findAll({ where: { name: names }, attributes: ["name"], transaction });
+    return rows.map((row: any) => String(row.name));
+  }
+
+  /**
+   * Replace a person's roles with EXACTLY these (every name must already exist: sso-role-writer.ts checks that first, so nothing is
+   * created here). Returns false when the person is not there.
+   */
+  public async replaceUserRoles(userId: number, roleNames: string[], transaction?: Transaction): Promise<boolean> {
+    const user = await User.findByPk(userId, { transaction });
+    if (!user) return false;
+    const roles = await Role.findAll({ where: { name: roleNames }, transaction });
+    // @ts-ignore Sequelize mixin
+    await (user as any).setRoles(roles, { transaction });
+    return true;
+  }
+
   public async findOrCreateGuestProfile(
     userId: number,
     extraData: any = {},

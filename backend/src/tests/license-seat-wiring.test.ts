@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, jest } from "@jest/globals";
 jest.mock("../core/db/transaction", () => ({
   withTransaction: async (cb: (t: unknown) => Promise<unknown>) => cb({ id: "test-transaction" }),
 }));
-jest.mock("../modules/auth/sso-roles-client", () => ({ setSsoGrantedRoles: async () => [], getSsoGrantedRoles: async () => [] }));
+jest.mock("../modules/auth/sso-roles-client", () => ({ setSsoGrantedRoles: async () => [], getSsoGrantedRoles: async () => [], getSsoEffectiveRoles: async () => null }));
 
 import { Department, Office, User } from "../infrastructure/database/models";
 import { UserService } from "../modules/users/user.service";

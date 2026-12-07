@@ -177,6 +177,9 @@ export const appConfig = {
   outbox: {
     pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS,
   },
+  visitSweep: {
+    intervalMs: env.VISIT_SWEEP_INTERVAL_MS,
+  },
   background: {
     queueWorkersEnabled: env.ENABLE_QUEUE_WORKERS,
     outboxPollingEnabled: env.ENABLE_OUTBOX_POLLING,

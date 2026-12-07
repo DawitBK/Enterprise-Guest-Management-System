@@ -1,4 +1,9 @@
-import { ExclusionConstraintError } from "sequelize";
+import { ExclusionConstraintError, Op } from "sequelize";
+import { Host } from "../../infrastructure/database/models/Host";
+import { UserRole } from "../../infrastructure/database/models/UserRole";
+import { Role } from "../../infrastructure/database/models/Role";
+import { User } from "../../infrastructure/database/models/User";
+import { isPlatformAdminEmail } from "../../shared/auth/platform-admin";
 import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 import { VisitRepository } from "./visit.repository";
@@ -537,6 +542,10 @@ export class VisitCommandService {
             { visitId: createdVisitId },
             t,
             { type: "Visit", id: createdVisitId },
+            // Due AT the deadline. It used to be enqueued with no date, so it ran a few seconds after booking, found the
+            // deadline still in the future, skipped, and nothing ever ran it again: no visit was ever escalated for an
+            // unanswered host. (VisitLifecycleSweeper is the safety net for jobs that are lost.)
+            slaDeadline,
           );
         } catch (err) {
           // FIX: previously swallowed with zero logging — a failure here
@@ -569,7 +578,7 @@ export class VisitCommandService {
         );
       }
 
-      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor);
+      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor, t);
       assertNotTerminalVisitStatus((visit as any).status);
       // FIX: this used to check ONLY "not terminal" — CHECKED_IN and
       // IN_PROGRESS aren't terminal, so a visit could be rescheduled to a
@@ -729,7 +738,7 @@ export class VisitCommandService {
         );
       }
 
-      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor);
+      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor, t);
       assertNotTerminalVisitStatus((visit as any).status);
 
       const nextSlot = payload.time_slot_id
@@ -902,7 +911,10 @@ export class VisitCommandService {
     actor: VisitActor,
     payload: { reason?: string; target_host_id?: number },
   ) {
-    return withTransaction(async (t) => {
+    // Who must be told, known only once the transaction has committed. The in-app notification is sent
+    // after the commit (it opens its own connection; inside the transaction that starves the pool).
+    let notifyTargetUserId: number | null = null;
+    const result = await withTransaction(async (t) => {
       // Lock the row first to serialize against any concurrent mutation of
       // this same visit — see VisitRepository.lockVisitRow.
       await this.repository.lockVisitRow(visitId, t);
@@ -915,7 +927,7 @@ export class VisitCommandService {
         );
       }
 
-      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor);
+      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor, t);
       assertNotTerminalVisitStatus((visit as any).status);
       // FIX: this used to check ONLY "not terminal" — e.g. RESCHEDULED and
       // CHECKED_IN aren't terminal, but the state machine's own matrix has
@@ -924,12 +936,55 @@ export class VisitCommandService {
       // processStatusChange (the only path that already did).
       assertValidVisitTransition((visit as any).status, VISIT_STATUS_ESCALATED);
 
+      // The person a visit is escalated to must be management (Super Host or Super Reception) and active.
+      // Before this, any number was accepted and written as the host, and the chosen person was never checked.
+      if (payload.target_host_id) {
+        const targetHost = await Host.findByPk(payload.target_host_id, { transaction: t });
+        // The platform account is never a choosable target, and the refusal reads exactly like any other bad target.
+        const targetUser = targetHost
+          ? await User.findByPk(targetHost.user_id, { attributes: ["id", "email"], transaction: t })
+          : null;
+        // Two plain queries, not an include: an include needs the Role/UserRole association to be loaded, which a service used on its own
+        // (a worker, a test) does not have.
+        let managementRole: UserRole | null = null;
+        if (targetHost && targetHost.active && targetUser && !isPlatformAdminEmail(targetUser.email)) {
+          const roleRows = await Role.findAll({
+            where: { name: { [Op.in]: ["super_host", "super_reception"] } },
+            attributes: ["id"],
+            transaction: t,
+          });
+          managementRole = roleRows.length
+            ? await UserRole.findOne({
+                where: { user_id: targetHost.user_id, role_id: { [Op.in]: roleRows.map((r) => r.id) } },
+                transaction: t,
+              })
+            : null;
+        }
+        if (!targetHost || !targetHost.active || !managementRole) {
+          throw new AppError(
+            "Choose an active management account (Super Host or Super Reception) to escalate to.",
+            ErrorCodes.INVALID_INPUT,
+            400,
+          );
+        }
+        if (Number((visit as any).assigned_host_id) === Number(targetHost.id)) {
+          throw new AppError(
+            "This visit is already assigned to that person.",
+            ErrorCodes.INVALID_INPUT,
+            400,
+          );
+        }
+        notifyTargetUserId = Number(targetHost.user_id);
+      }
+
       const updatePayload: any = {
         status: VISIT_STATUS_ESCALATED,
         escalated_to_reception: true,
         escalated_at: new Date(),
         escalated_by_id: actor.id,
-        escalation_reason: payload.reason ?? "Needs front-desk intervention",
+        escalation_reason:
+          payload.reason ??
+          (payload.target_host_id ? "Escalated to management" : "Needs front-desk intervention"),
       };
 
       if (payload.target_host_id) {
@@ -1006,6 +1061,34 @@ export class VisitCommandService {
       const hydrated = await this.repository.findById(visitId, t);
       return mapVisitToDTO(hydrated ?? updatedRows[0]);
     });
+
+    if (notifyTargetUserId !== null) {
+      try {
+        await new NotificationDomainService().createNotification(
+          notifyTargetUserId,
+          "Visit escalated to you",
+          `Visit #${visitId} was escalated to you for a decision.${
+            payload.reason ? ` Reason: ${payload.reason}` : ""
+          }`,
+          "VISIT_ESCALATED_TO_YOU",
+          { visit_id: visitId },
+        );
+      } catch (err) {
+        logger.warn({ err, visitId }, "Failed to notify the management account a visit was escalated to");
+      }
+    } else {
+      // Escalated to reception rather than to a named person: reception is the one that has to act, so reception is told.
+      try {
+        const officeId = Number((result as any).office_id ?? (result as any).office?.id) || undefined;
+        const message = `Visit #${visitId} was escalated${payload.reason ? `: ${payload.reason}` : ""}. It needs reception to decide or reassign it.`;
+        const notifier = new NotificationDomainService();
+        await notifier.notifyRoles(["reception"], "Visit needs reception", message, "VISIT_ESCALATED_RECEPTION", officeId, { visit_id: visitId });
+        await notifier.notifyRoles(["super_reception"], "Visit needs reception", message, "VISIT_ESCALATED_RECEPTION", undefined, { visit_id: visitId });
+      } catch (err) {
+        logger.warn({ err, visitId }, "Failed to notify reception that a visit was escalated");
+      }
+    }
+    return result;
   }
 
   public async processGuestDecision(
@@ -1015,7 +1098,9 @@ export class VisitCommandService {
       | typeof VISIT_GUEST_DECISION_ACCEPTED
       | typeof VISIT_GUEST_DECISION_DECLINED,
   ) {
-    return withTransaction(async (t) => {
+    // Set only by the decline branch; the notices go out after the commit (inside it they took a second pool connection).
+    let declinedOfficeId: number | null | undefined;
+    const result = await withTransaction(async (t) => {
       const visit = await this.repository.findById(visitId, t);
       if (!visit) {
         throw new AppError("Visit not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
@@ -1051,6 +1136,9 @@ export class VisitCommandService {
         // (checkin.service.ts), so a shared placeholder string here would let
         // unrelated visits collide on the same check-in credential.
         const newQr = randomUUID();
+        // Back to PENDING means the host has to decide again, so the host-response clock starts again too: the old
+        // deadline was already in the past and no job was queued for the new one, so this visit could never escalate.
+        const renewedSlaDeadline = computeSlaDeadline(new Date());
         const [, updatedRows] = await this.repository.updateVisit(
           visitId,
           {
@@ -1058,8 +1146,17 @@ export class VisitCommandService {
             guest_decision_at: new Date(),
             status: VISIT_STATUS_PENDING,
             qr_code: newQr,
+            sla_deadline_at: renewedSlaDeadline,
           },
           t,
+        );
+        await enqueueJob(
+          QUEUE_NAME_CONST.SLA_ENFORCEMENT,
+          "HostSlaCheck",
+          { visitId },
+          t,
+          { type: "Visit", id: visitId },
+          renewedSlaDeadline,
         );
 
         await logAudit(
@@ -1154,7 +1251,13 @@ export class VisitCommandService {
         receptionDeadline,
       );
 
-      // We should ideally send immediate in-app notifications here for the guest.
+      declinedOfficeId = (visit as any).office_id ? Number((visit as any).office_id) : null;
+
+      const hydrated = await this.repository.findById(visitId, t);
+      return mapVisitToDTO(hydrated ?? updatedRows[0]);
+    });
+
+    if (declinedOfficeId !== undefined) {
       const notifService = new NotificationDomainService();
       try {
         await notifService.createNotification(
@@ -1164,45 +1267,20 @@ export class VisitCommandService {
           "VISIT_ESCALATED",
           { visit_id: visitId },
         );
-
-        // Notify reception staff
-        const officeId = (visit as any).office_id;
-        if (officeId) {
-          const { UserRole } =
-            await import("../../infrastructure/database/models/UserRole.js");
-          const { Role } =
-            await import("../../infrastructure/database/models/Role.js");
-          const { User } =
-            await import("../../infrastructure/database/models/User.js");
-
-          const receptionStaff = (await UserRole.findAll({
-            include: [
-              { model: Role, as: "role", where: { name: "reception" } },
-              { model: User, as: "user", required: true },
-            ],
-          })) as any[];
-
-          await Promise.all(
-            receptionStaff.map((ur) =>
-              notifService
-                .createNotification(
-                  Number(ur.user_id),
-                  "Urgent Action Required: Guest Declined",
-                  `Guest declined the proposed schedule for Visit #${visitId}. You have 1 hour to reassign or reschedule.`,
-                  "RECEPTION_ACTION_REQUIRED",
-                  { visit_id: visitId, office_id: officeId },
-                )
-                .catch(() => {}),
-            ),
-          );
+        const title = "Urgent Action Required: Guest Declined";
+        const message = `Guest declined the proposed schedule for Visit #${visitId}. You have 1 hour to reassign or reschedule.`;
+        const metadata = { visit_id: visitId, office_id: declinedOfficeId };
+        // Only the reception staff of THIS visit's office (it used to page every reception account in every office), plus the
+        // global Super Reception accounts, who see all offices.
+        if (declinedOfficeId) {
+          await notifService.notifyRoles(["reception"], title, message, "RECEPTION_ACTION_REQUIRED", declinedOfficeId, metadata);
         }
+        await notifService.notifyRoles(["super_reception"], title, message, "RECEPTION_ACTION_REQUIRED", undefined, metadata);
       } catch (err) {
-        // Ignore notification errors
+        logger.warn({ err, visitId }, "Failed to send the guest-declined notices");
       }
-
-      const hydrated = await this.repository.findById(visitId, t);
-      return mapVisitToDTO(hydrated ?? updatedRows[0]);
-    });
+    }
+    return result;
   }
 
   public async submitFeedback(
@@ -1268,7 +1346,7 @@ export class VisitCommandService {
       if (!visit)
         throw new AppError("Visit not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
 
-      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor);
+      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor, t);
 
       /**
        * The status check the doc comment above has always claimed to perform.
@@ -1378,7 +1456,7 @@ export class VisitCommandService {
         throw new AppError("Visit not found", ErrorCodes.SYSTEM_NOT_FOUND, 404);
       }
 
-      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor);
+      await this.scopePolicy.assertActorCanManageVisit(visit as any, actor, t);
 
       // Always a real unique value — see the matching comment on the
       // guest-decision-accepted path above for why this can never be a

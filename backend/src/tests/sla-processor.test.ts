@@ -52,6 +52,7 @@ describe('processSlaEnforcementJob', () => {
     jest.spyOn(Host, 'findByPk').mockResolvedValue({ user_id: 77 } as Host);
 
     const notify = jest.spyOn(NotificationDomainService.prototype, 'createNotification').mockResolvedValue(undefined as any);
+    const notifyRoles = jest.spyOn(NotificationDomainService.prototype, 'notifyRoles').mockResolvedValue(undefined as any);
     // Auto-escalation is a domain event (VISIT.ESCALATED), not a queue job — it
     // must reach reception dashboards/realtime like every other escalation path.
     const publish = jest.spyOn(outboxService, 'publishEvent').mockResolvedValue(undefined as any);
@@ -69,8 +70,12 @@ describe('processSlaEnforcementJob', () => {
       77,
       expect.stringContaining('Escalated'),
       expect.stringContaining('55'),
-      'SLA_ESCALATED'
+      'SLA_ESCALATED',
+      { visit_id: 55 }
     );
+    // The escalation goes to reception, so reception (the visit's office, and the super reception accounts that have no office) is told.
+    expect(notifyRoles).toHaveBeenCalledWith(['reception'], expect.any(String), expect.stringContaining('55'), 'SLA_ESCALATED_RECEPTION', 9, { visit_id: 55 });
+    expect(notifyRoles).toHaveBeenCalledWith(['super_reception'], expect.any(String), expect.stringContaining('55'), 'SLA_ESCALATED_RECEPTION', undefined, { visit_id: 55 });
     expect(publish).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'VISIT.ESCALATED',

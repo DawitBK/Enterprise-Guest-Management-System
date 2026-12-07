@@ -41,6 +41,12 @@ export const VISIT_POLICY = {
   CREDENTIAL_LATE_ACCESS_MINUTES: 60,
 
   /**
+   * Minutes after scheduled_start at which an APPROVED visit nobody checked in is looked at for NO_SHOW.
+   * One value for the job VisitTransitionService queues and the sweeper that backs it up.
+   */
+  NO_SHOW_CHECK_DELAY_MINUTES: 60,
+
+  /**
    * Number of hours past scheduled_end before a visit is automatically marked NO_SHOW.
    */
   NO_SHOW_WINDOW_HOURS: 8,

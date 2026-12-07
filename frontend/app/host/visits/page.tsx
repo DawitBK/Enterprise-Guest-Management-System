@@ -26,7 +26,7 @@ import { clsx } from "clsx";
 import { DEFAULT_PAGE_SIZE } from "@shared/lib/pagination";
 import { toast } from "sonner";
 import { MetricCard } from "@shared/components/ui/MetricCard";
-import { DASHBOARD_VISIT_STATUS_KEYS } from "@shared/lib/visit-statuses";
+import { VISIT_FILTER_STATUS_KEYS, isDecidableVisitStatus } from "@shared/lib/visit-statuses";
 
 export default function HostVisitsPage() {
   const { open } = useManagementStore();
@@ -137,7 +137,7 @@ export default function HostVisitsPage() {
         />
         <MetricCard 
           label="Pending Decision" 
-          value={paginatedVisits.filter(v => v.status === 'PENDING').length} 
+          value={paginatedVisits.filter(v => v.status === 'PENDING' || v.status === 'ESCALATED').length} 
           icon={ClockIcon} 
           toneClassName="text-amber-400" 
         />
@@ -187,7 +187,7 @@ export default function HostVisitsPage() {
                   }}
                 >
                   <option value="">All statuses</option>
-                  {DASHBOARD_VISIT_STATUS_KEYS.map((visitStatus) => (
+                  {VISIT_FILTER_STATUS_KEYS.map((visitStatus) => (
                     <option key={visitStatus} value={visitStatus}>
                       {readableStatus(visitStatus)}
                     </option>
@@ -398,7 +398,7 @@ export default function HostVisitsPage() {
                                     </div>
                                   </div>
                                   
-                                  {visit.status === "PENDING" && (
+                                  {isDecidableVisitStatus(visit.status) && (
                                     <div className="flex gap-2">
                                       <button
                                         onClick={() => decide(visit.id, "APPROVED")}

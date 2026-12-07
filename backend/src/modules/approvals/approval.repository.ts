@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import { Approval, Visit, User } from '../../infrastructure/database/models';
 import { ApprovalStatus } from '../../shared/domain/status-catalog';
 
@@ -19,8 +20,9 @@ export class ApprovalRepository {
     });
   }
 
-  public async findLatestByVisitId(visitId: number) {
+  public async findLatestByVisitId(visitId: number, transaction?: Transaction) {
     return Approval.findOne({
+      transaction,
       where: { visit_id: visitId },
       order: [['created_at', 'DESC']],
     });

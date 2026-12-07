@@ -1,5 +1,5 @@
 import { appConfig } from "../../config/app.config";
-import { randomUUID } from "crypto";
+import { createHmac, randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import { spawn } from "child_process";
@@ -58,6 +58,7 @@ import * as XLSX from "xlsx";
 import { hashUnusablePassword } from "../../shared/auth/provisioning";
 import { assertSeatAvailable } from "../license/license.seats";
 import { revokeUserSessions } from "../../shared/services/session-revocation.service";
+import { NEUTRAL_ACTOR_NAME, isPlatformAdminEmail } from "../../shared/auth/platform-admin";
 
 /**
  * OperationsService
@@ -70,6 +71,11 @@ import { revokeUserSessions } from "../../shared/services/session-revocation.ser
  * - System Health Monitoring (Integration status for Redis, UniFi, Sentry).
  * - Outbox Recovery & Audit Logging.
  */
+/** A row's id as a viewer who must not see the real one reads it: keyed, so it cannot be turned back into the number, and the same row always gets the same token. */
+function opaqueAuditId(id: number | string): string {
+  return createHmac("sha256", String(appConfig.jwt.secret)).update(`audit-view:${id}`).digest("hex").slice(0, 16);
+}
+
 export class OperationsService {
   private repository: OperationsRepository;
   private unifiWebhookService: UniFiWebhookService;
@@ -572,7 +578,7 @@ export class OperationsService {
     to?: string;
     page?: number;
     limit?: number;
-  }) {
+  }, viewerIsPlatformAdmin = false) {
     const page = filters.page && filters.page > 0 ? filters.page : 1;
     const limit =
       filters.limit && filters.limit > 0 ? Math.min(filters.limit, 100) : 25;
@@ -587,11 +593,14 @@ export class OperationsService {
       },
       page,
       limit,
+      viewerIsPlatformAdmin,
     );
 
     return {
       logs: rows.map((row: any) => ({
-        id: row.id,
+        // The stored id counts up with every row, so a row hidden from this viewer would show as a gap in it. Everyone but the platform administrator
+        // gets an opaque, stable token instead (enough to open one row's details); the platform administrator gets the number.
+        id: viewerIsPlatformAdmin ? row.id : opaqueAuditId(row.id),
         user_id: row.user_id,
         user_name: row.user?.full_name ?? null,
         user_email: row.user?.email ?? null,
@@ -997,7 +1006,7 @@ export class OperationsService {
         title: `Approval ${String(approval.status).toLowerCase()}`,
         detail: approval.reason
           ? approval.reason
-          : `Decision recorded by ${approval.approver?.full_name ?? "staff member"}.`,
+          : `Decision recorded by ${isPlatformAdminEmail(approval.approver?.email) ? NEUTRAL_ACTOR_NAME : (approval.approver?.full_name ?? "staff member")}.`,
         occurred_at: approval.created_at.toISOString(),
         tone:
           approval.status === APPROVAL_DECISION_APPROVED

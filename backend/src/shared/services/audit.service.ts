@@ -21,10 +21,13 @@ export const logAudit = async (
 
   try {
     const requestId = getRequestId();
+    // The system actors (the no-show job, the lifecycle sweeper, the door webhook) carry id 0, which is no user: stored as such it breaks
+    // audit_logs_user_id_fkey and the whole status change rolls back. A system act is recorded with no user.
+    const actorId = userId !== null && Number.isInteger(Number(userId)) && Number(userId) > 0 ? Number(userId) : null;
 
     await AuditLog.create(
       {
-        user_id: userId,
+        user_id: actorId,
         request_id: requestId, // Pervasive Trace ID injection
         action,
         entity,

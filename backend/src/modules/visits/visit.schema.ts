@@ -78,6 +78,9 @@ export const escalateVisitSchema = z.object({
   }),
   body: z.object({
     reason: z.string().max(GMS_LIMITS.visitReason, tooLong('Reason', 'visitReason')).optional(),
+    // The management person (Super Host / Super Reception) the visit is handed to. It was missing here,
+    // so zod stripped it and the visit was marked ESCALATED but never reached the person chosen on screen.
+    target_host_id: z.coerce.number().int().positive().optional(),
   }),
 });
 

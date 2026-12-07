@@ -6,6 +6,7 @@
  */
 
 import { appConfig } from '../../config/app.config';
+import type { SsoRoleAnswer, SsoRoleSource } from './token-roles';
 
 export class SsoRolesApiError extends Error {
   status: number;
@@ -69,6 +70,27 @@ export async function getSsoGrantedRoles(email: string): Promise<string[]> {
     method: 'GET',
   });
   return result.roles;
+}
+
+/**
+ * What SSO would give this person at the bridge: the explicit grant, else the group mapping, else the `guest` default, with the source
+ * named so GMS can apply the one rule (token-roles.ts) at sign-in AND at every refresh.
+ *
+ * An SSO that predates `effective` answers only `roles` (the grants): a non-empty list is read as a grant (what GMS has always done with
+ * it), an empty one as "nothing to say" (null). Failures throw SsoRolesApiError; the callers treat that as non-fatal.
+ */
+export async function getSsoEffectiveRoles(email: string): Promise<SsoRoleAnswer | null> {
+  const result = await request<{ roles?: string[]; effective?: { roles?: string[]; source?: string } }>(
+    `/api/v1/internal/gms/users/${encodeURIComponent(email.toLowerCase())}/roles`,
+    { method: 'GET' },
+  );
+  const eff = result?.effective;
+  if (eff && Array.isArray(eff.roles)) {
+    const source: SsoRoleSource = eff.source === 'grant' || eff.source === 'mapping' ? eff.source : 'default';
+    return eff.roles.length > 0 ? { roles: eff.roles, source } : null;
+  }
+  const grants = Array.isArray(result?.roles) ? result.roles : [];
+  return grants.length > 0 ? { roles: grants, source: 'grant' } : null;
 }
 
 /** Replace this user's entire GMS role-grant set in SSO (full-replace, matching setUserRoles' own semantics). */

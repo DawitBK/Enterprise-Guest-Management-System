@@ -1,3 +1,4 @@
+import type { Transaction } from "sequelize";
 import { AppError } from "../../core/errors/AppError";
 import { ErrorCodes } from "../../core/errors/errorCodes";
 import { mapVisitToDTO } from "./visit.dto";
@@ -22,13 +23,14 @@ export class VisitQueryService {
     return mapVisitToDTO(visit);
   }
 
-  public async getVisitForActor(id: number, actor: VisitActor) {
-    const visit = await this.repository.findById(id);
+  // `transaction`: pass it when called from inside one (see HostService.getHostByUserId on why a second pool connection must not be taken).
+  public async getVisitForActor(id: number, actor: VisitActor, transaction?: Transaction) {
+    const visit = await this.repository.findById(id, transaction);
     if (!visit) {
       throw new AppError("Visit block missing or deleted", ErrorCodes.SYSTEM_NOT_FOUND, 404);
     }
 
-    await this.scopePolicy.assertActorCanViewVisit(visit as any, actor);
+    await this.scopePolicy.assertActorCanViewVisit(visit as any, actor, transaction);
     return mapVisitToDTO(visit);
   }
 

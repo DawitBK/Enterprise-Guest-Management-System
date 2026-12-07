@@ -69,7 +69,8 @@ describe('ApprovalService outbox integration', () => {
       19,
       'Visit Declined',
       'Your visit request was declined. Please contact reception for help.',
-      'VISIT_DECLINED'
+      'VISIT_DECLINED',
+      { visit_id: 88 }
     );
     expect(outboxService.enqueueJob).toHaveBeenCalledWith(
       'EMAILS',

@@ -10,6 +10,7 @@ import { EventBus } from '../events/eventBus';
 import { EnterpriseEventPayload, EventTypes } from '../events/eventTypes';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { redisClient, isRedisAvailable } from '../cache/redis.client';
+import { payloadForOthers } from './payload-mask';
 import { isSessionRevoked, RevocationCheckUnavailableError } from '../../shared/services/session-revocation.service';
 
 export let io: SocketIOServer;
@@ -27,8 +28,16 @@ interface SocketAuthPayload {
  */
 function bridgeEventBus(socketIo: SocketIOServer) {
   Object.values(EventTypes).forEach((type) => {
-    EventBus.subscribe(type as EventTypes, (payload: EnterpriseEventPayload) => {
-      const { entity_id, office_id, visit_id, recipient_user_ids } = payload.metadata;
+    EventBus.subscribe(type as EventTypes, async (rawPayload: EnterpriseEventPayload) => {
+      const { entity_id, office_id, visit_id, recipient_user_ids } = rawPayload.metadata;
+      // The platform administrator is invisible on this feed too (payload-mask.ts). Fail closed: no mask, no broadcast.
+      let payload: EnterpriseEventPayload;
+      try {
+        payload = await payloadForOthers(rawPayload);
+      } catch (err) {
+        logger.error({ err, eventType: rawPayload.type }, 'Domain event dropped: could not be masked');
+        return;
+      }
 
       // 1. Target specific user rooms (Personal Notifications)
       if (recipient_user_ids && recipient_user_ids.length > 0) {

@@ -15,6 +15,8 @@ const createSessionSchema = z.object({
   givenName: z.string().max(120).optional(),
   familyName: z.string().max(120).optional(),
   initialRoles: z.array(z.string().min(1).max(80)).max(20).optional(),
+  // Where SSO got initialRoles from (token-roles.ts decides what each source means). Absent from an SSO that predates it.
+  initialRolesSource: z.enum(['grant', 'mapping', 'default']).optional(),
   initialOfficeId: z.number().int().positive().nullable().optional(),
 });
 
@@ -24,6 +26,12 @@ const revokeSessionsSchema = z.object({
 
 const statusEmailSchema = z.object({
   email: z.string().email(),
+});
+
+// SSO sets (gives and takes away) a person's GMS roles. Names are normalised and checked against the roles table in the service.
+const setRolesSchema = z.object({
+  roles: z.array(z.string().min(1).max(80)).min(1).max(10),
+  actor: z.string().trim().min(1).max(160),
 });
 
 /**
@@ -130,6 +138,27 @@ router.get('/users/by-email/:email/status', asyncHandler(async (req: Request, re
   const { email } = statusEmailSchema.parse({ email: decodeURIComponent(String(req.params.email ?? '')) });
   const status = await authService.getSsoUserStatus(email);
   sendSuccess(res, status);
+}));
+
+/**
+ * SSO gives or takes away a person's GMS roles: the set sent REPLACES the person's `user_roles` exactly (same set again changes nothing).
+ * An unknown person answers 404 with `data.exists: false` (SSO then relies on first-sign-in provisioning); an unknown role, or an
+ * office-scoped role for a person with no office, answers 422 and changes nothing; a removed role also ends the person's sessions.
+ * Inherits the router's internal key, source-address allowlist and rate limit.
+ */
+router.put('/users/by-email/:email/roles', asyncHandler(async (req: Request, res: Response) => {
+  const { email } = statusEmailSchema.parse({ email: decodeURIComponent(String(req.params.email ?? '')) });
+  const { roles, actor } = setRolesSchema.parse(req.body);
+  const result = await authService.setRolesFromSso(email, roles, actor);
+  if (!result) {
+    res.status(404).json({
+      success: false,
+      error: { code: ErrorCodes.SYSTEM_NOT_FOUND, message: 'There is no GMS account for this address' },
+      data: { exists: false },
+    });
+    return;
+  }
+  sendSuccess(res, result);
 }));
 
 export default router;

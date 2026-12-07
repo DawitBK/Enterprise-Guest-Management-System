@@ -26,7 +26,8 @@ export class ApprovalService {
     actor: { id: number; roles?: string[]; office_id?: number },
     input: ApprovalDecisionInput,
   ) {
-    return withTransaction(async (transaction) => {
+    let notifyGuestOfDecline: number | null = null;
+    const outcome = await withTransaction(async (transaction) => {
       const visit = await this.approvalRepository.findVisitForDecision(
         visitId,
         transaction,
@@ -55,10 +56,11 @@ export class ApprovalService {
         }
 
         const latestApproval =
-          await this.approvalRepository.findLatestByVisitId(visitId);
+          await this.approvalRepository.findLatestByVisitId(visitId, transaction);
         const currentVisit = await this.visitService.getVisitForActor(
           visitId,
           actor,
+          transaction,
         );
         return {
           approval: latestApproval ? mapApprovalToDTO(latestApproval) : null,
@@ -107,12 +109,11 @@ export class ApprovalService {
         // Approval notification fan-out is intentionally deferred until credential activation succeeds.
         // ACCESS_PROVISIONING is now handled globally in VisitTransitionService
       } else {
-        await this.notificationService.createNotification(
-          visit.guest_id,
-          "Visit Declined",
-          "Your visit request was declined. Please contact reception for help.",
-          "VISIT_DECLINED",
-        );
+        // The in-app notification is NOT created here: it writes outside this transaction (its own pool connection), so inside it each
+        // concurrent decision held one connection while waiting for a second, and a burst of decisions starved the pool ("Operation
+        // timeout", 500). It also meant a notification failure rolled back a real decision, and a rolled-back decision left a notification
+        // behind. It is sent after the commit below. The e-mail and SMS jobs stay here: they go through the outbox, inside the transaction.
+        notifyGuestOfDecline = visit.guest_id;
 
         await enqueueJob(
           QUEUE_NAMES.EMAIL_NOTIFICATION,
@@ -154,6 +155,22 @@ export class ApprovalService {
       });
       throw error;
     });
+
+    // Committed. Telling the guest is best effort: a failure here must not undo or hide a decision that is already recorded.
+    if (notifyGuestOfDecline !== null) {
+      try {
+        await this.notificationService.createNotification(
+          notifyGuestOfDecline,
+          "Visit Declined",
+          "Your visit request was declined. Please contact reception for help.",
+          "VISIT_DECLINED",
+          { visit_id: visitId },
+        );
+      } catch (error) {
+        console.error('Declined-visit notification failed after commit:', { visitId, error: (error as Error).message });
+      }
+    }
+    return outcome;
   }
 
   public async listVisitApprovals(

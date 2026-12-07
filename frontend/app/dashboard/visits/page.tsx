@@ -23,7 +23,7 @@ import { MetricCard } from '@shared/components/ui/MetricCard';
 import { SectionHeader } from '@shared/components/ui/SectionHeader';
 import PaginationControls from '@shared/components/PaginationControls';
 import { StatusBadge, readableStatus } from '@shared/components/ui/StatusBadge';
-import { DASHBOARD_VISIT_STATUS_KEYS } from '@shared/lib/visit-statuses';
+import { VISIT_FILTER_STATUS_KEYS } from '@shared/lib/visit-statuses';
 import { formatDateTime, GMS_TIMEZONE } from '@shared/lib/datetime';
 
 export default function VisitsPage() {
@@ -206,7 +206,7 @@ export default function VisitsPage() {
                   }}
                 >
                   <option value="">All statuses</option>
-                  {DASHBOARD_VISIT_STATUS_KEYS.map((visitStatus) => (
+                  {VISIT_FILTER_STATUS_KEYS.map((visitStatus) => (
                     <option key={visitStatus} value={visitStatus}>
                       {readableStatus(visitStatus)}
                     </option>

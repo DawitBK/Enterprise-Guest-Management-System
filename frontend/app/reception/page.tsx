@@ -58,6 +58,7 @@ import {
 import { DatePicker } from "@shared/components/ui/DatePicker";
 import { startOfToday } from "date-fns";
 import { LiveDemoButton } from "@shared/components/LiveDemoButton";
+import { isDecidableVisitStatus } from "@shared/lib/visit-statuses";
 
 import { GMS_LIMITS } from '../../shared/lib/limits';
 export default function ReceptionDashboardPage() {
@@ -134,7 +135,7 @@ export default function ReceptionDashboardPage() {
   }, [hostQuery, prioritizedVisits]);
 
   const pending = useMemo(
-    () => filteredVisits.filter((visit) => visit.status === "PENDING"),
+    () => filteredVisits.filter((visit) => isDecidableVisitStatus(visit.status)),
     [filteredVisits],
   );
   const ready = useMemo(
@@ -904,7 +905,7 @@ export default function ReceptionDashboardPage() {
                         className="mt-4 flex flex-wrap gap-2 border-t border-slate-800/60 pt-3"
                         aria-label={`Reception actions for visit ${visit.id}`}
                       >
-                        {visit.status === "PENDING" ? (
+                        {isDecidableVisitStatus(visit.status) ? (
                           <>
                             <button
                               type="button"

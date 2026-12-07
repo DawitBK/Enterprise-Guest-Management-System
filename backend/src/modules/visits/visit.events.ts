@@ -3,6 +3,14 @@ import { EventTypes } from '../../infrastructure/events/eventTypes';
 import { logger } from '../../core/logger/logger';
 import { NotificationDomainService } from '../notifications/notification.service';
 import { VisitRepository } from './visit.repository';
+import {
+  noticeHostOfArrival,
+  noticeHostOfCancellation,
+  noticeHostOfGuestAcceptance,
+  noticeHostOfNewRequest,
+  noticeOfReassignment,
+  noticeOfReschedule,
+} from './visit-notices';
 
 /**
  * Visits Module Events
@@ -70,4 +78,40 @@ EventBus.subscribe(EventTypes.VISIT_CANCELLED, async (payload) => {
   } catch (err) {
     logger.error({ err, visitId }, 'VisitEvent: Failed to create cancellation notification');
   }
+});
+
+// The people other than the guest (see visit-notices.ts for why each of these exists).
+const eventVisit = (payload: { metadata: { entity_id: unknown; actor_id?: unknown } }) => ({
+  visitId: Number(payload.metadata.entity_id),
+  actor: payload.metadata.actor_id ? Number(payload.metadata.actor_id) : null,
+});
+
+EventBus.subscribe(EventTypes.VISIT_CREATED, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeHostOfNewRequest(visitId, actor);
+});
+
+EventBus.subscribe(EventTypes.VISIT_CANCELLED, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeHostOfCancellation(visitId, actor);
+});
+
+EventBus.subscribe(EventTypes.VISIT_RESCHEDULED, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeOfReschedule(visitId, actor);
+});
+
+EventBus.subscribe(EventTypes.VISIT_REASSIGNED, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeOfReassignment(visitId, actor);
+});
+
+EventBus.subscribe(EventTypes.VISIT_GUEST_DECISION, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeHostOfGuestAcceptance(visitId, actor);
+});
+
+EventBus.subscribe(EventTypes.VISIT_CHECKED_IN, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeHostOfArrival(visitId, actor);
 });

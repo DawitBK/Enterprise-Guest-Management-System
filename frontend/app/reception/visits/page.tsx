@@ -44,7 +44,7 @@ import PaginationControls from '@shared/components/PaginationControls';
 import { useOperationsDashboard } from '@features/operations/hooks';
 import { StatusBadge, readableStatus } from '@shared/components/ui/StatusBadge';
 import { isAdminRole, isHostRole, isReceptionRole } from '@shared/lib/roles';
-import { DASHBOARD_VISIT_STATUS_KEYS } from '@shared/lib/visit-statuses';
+import { VISIT_FILTER_STATUS_KEYS, manualStatusOptions } from '@shared/lib/visit-statuses';
 import { useManagementStore } from '@state/management.store';
 import { DEFAULT_PAGE_SIZE } from '@shared/lib/pagination';
 import { GMS_LIMITS } from '../../../shared/lib/limits';
@@ -231,7 +231,7 @@ export default function ReceptionVisitsPage() {
                 className="ui-input"
               >
                 <option value="">All statuses</option>
-                {DASHBOARD_VISIT_STATUS_KEYS.map((s) => (
+                {VISIT_FILTER_STATUS_KEYS.map((s) => (
                   <option key={s} value={s}>{readableStatus(s)}</option>
                 ))}
               </select>
@@ -374,7 +374,7 @@ export default function ReceptionVisitsPage() {
                                         onChange={(e) => setStatusDrafts(prev => ({ ...prev, [visit.id]: e.target.value }))}
                                         className="ui-input flex-1 py-1.5 text-xs"
                                       >
-                                        {DASHBOARD_VISIT_STATUS_KEYS.map(s => (
+                                        {manualStatusOptions(visit.status).map(s => (
                                           <option key={s} value={s}>{readableStatus(s)}</option>
                                         ))}
                                       </select>

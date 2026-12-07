@@ -40,7 +40,9 @@ import { DEFAULT_PAGE_SIZE } from "@shared/lib/pagination";
 import { clsx } from "clsx";
 import { useManagementStore } from "@state/management.store";
 import {
-  DASHBOARD_VISIT_STATUS_KEYS,
+  VISIT_FILTER_STATUS_KEYS,
+  isDecidableVisitStatus,
+  manualStatusOptions,
   readableVisitStatus,
 } from "@shared/lib/visit-statuses";
 import { formatDateTime, GMS_TIMEZONE } from "@shared/lib/datetime";
@@ -397,7 +399,7 @@ export default function AdminVisitsPage() {
                 className="ui-input"
               >
                 <option value="">All statuses</option>
-                {DASHBOARD_VISIT_STATUS_KEYS.map((visitStatus) => (
+                {VISIT_FILTER_STATUS_KEYS.map((visitStatus) => (
                   <option key={visitStatus} value={visitStatus}>
                     {readableVisitStatus(visitStatus)}
                   </option>
@@ -696,7 +698,7 @@ export default function AdminVisitsPage() {
                         className="mt-6 flex flex-wrap gap-2 pt-4 border-t border-slate-800"
                         aria-label={`Actions for visit ${visit.id}`}
                       >
-                        {visit.status === "PENDING" ? (
+                        {isDecidableVisitStatus(visit.status) ? (
                           <>
                             <button
                               type="button"
@@ -747,7 +749,7 @@ export default function AdminVisitsPage() {
                             }
                             className="ui-input flex-1 py-2 text-xs"
                           >
-                            {DASHBOARD_VISIT_STATUS_KEYS.map((nextStatus) => (
+                            {manualStatusOptions(visit.status).map((nextStatus) => (
                               <option key={nextStatus} value={nextStatus}>
                                 {readableVisitStatus(nextStatus)}
                               </option>
@@ -946,7 +948,7 @@ export default function AdminVisitsPage() {
                             className="flex flex-wrap gap-2"
                             aria-label={`Actions for visit ${visit.id}`}
                           >
-                            {visit.status === "PENDING" ? (
+                            {isDecidableVisitStatus(visit.status) ? (
                               <>
                                 <button
                                   type="button"
@@ -1119,7 +1121,7 @@ export default function AdminVisitsPage() {
                                       }
                                       className="ui-input flex-1 py-1.5 text-xs"
                                     >
-                                      {DASHBOARD_VISIT_STATUS_KEYS.map(
+                                      {manualStatusOptions(visit.status).map(
                                         (nextStatus) => (
                                           <option
                                             key={nextStatus}

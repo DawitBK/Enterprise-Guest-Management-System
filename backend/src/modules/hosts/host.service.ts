@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import { HostRepository } from './host.repository';
 import { EMPTY_HOST_STATS } from './host-metrics';
 import { AppError } from '../../core/errors/AppError';
@@ -109,8 +110,10 @@ export class HostService {
     };
   }
 
-  public async getHostByUserId(userId: number) {
-    const host = await this.repository.findByUserId(userId);
+  // `transaction`: callers already inside a transaction must pass it, or this read takes a SECOND pool connection while the first is held
+  // (hold-and-wait: with enough concurrent requests every connection is held and none can finish, ending in "Operation timeout" 500s).
+  public async getHostByUserId(userId: number, transaction?: Transaction) {
+    const host = await this.repository.findByUserId(userId, transaction);
     if (!host) throw new AppError('No host profile is linked to this user', ErrorCodes.SYSTEM_NOT_FOUND, 404);
     return host;
   }

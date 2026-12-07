@@ -58,10 +58,16 @@ export async function processSlaEnforcementJob(visitId: number): Promise<void> {
           hostUserId,
           'Visit Escalated — SLA Breach',
           `Visit #${visitId} has been escalated to reception because no response was received within the SLA window.`,
-          'SLA_ESCALATED'
+          'SLA_ESCALATED',
+          { visit_id: visitId }
         );
       }
     }
+    // The escalation goes to reception, so reception is told. It used to be only the host who had just missed the deadline.
+    const receptionMessage = `Visit #${visitId} was not answered by its host within the SLA window and now needs reception to decide or reassign it.`;
+    const receptionMeta = { visit_id: visitId };
+    await notificationService.notifyRoles(['reception'], 'Visit needs reception', receptionMessage, 'SLA_ESCALATED_RECEPTION', Number(visit.office_id), receptionMeta);
+    await notificationService.notifyRoles(['super_reception'], 'Visit needs reception', receptionMessage, 'SLA_ESCALATED_RECEPTION', undefined, receptionMeta);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     logger.error({ visitId, error: message }, 'SLA processor: Failed to send notification');

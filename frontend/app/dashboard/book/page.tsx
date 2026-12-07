@@ -91,6 +91,8 @@ export default function BookVisitPage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
+  // The host is read from the chosen slot at submit time: once the visit exists the slot is booked and drops out of the list.
+  const [bookedHostName, setBookedHostName] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);
 
   const officeId = form.office_id ? Number(form.office_id) : undefined;
@@ -110,8 +112,12 @@ export default function BookVisitPage() {
     [servicesQuery.data],
   );
 
+  // ids arrive as strings from some list endpoints: compare as numbers, or the department of the chosen service is never found
   const routedDepartmentId = serviceId
-    ? services.find((service) => service.id === serviceId)?.department_id
+    ? Number(
+        services.find((service) => Number(service.id) === serviceId)
+          ?.department_id,
+      ) || undefined
     : form.department_id
       ? Number(form.department_id)
       : undefined;
@@ -201,6 +207,7 @@ export default function BookVisitPage() {
     createVisitMutation.mutate(payload, {
       onSuccess: (visit) => {
         const id = (visit as { id?: number | string } | undefined)?.id;
+        setBookedHostName(selectedHost?.name ?? selectedSlot?.host?.name ?? null);
         setCreatedVisitId(id ? Number(id) : -1);
       },
       onError: (mutationError: any) => {
@@ -267,6 +274,7 @@ export default function BookVisitPage() {
               type="button"
               onClick={() => {
                 setCreatedVisitId(null);
+                setBookedHostName(null);
                 setForm(INITIAL_FORM);
                 setDate(new Date().toISOString().slice(0, 10));
               }}
@@ -277,7 +285,7 @@ export default function BookVisitPage() {
           </div>
         </section>
 
-        <section className="grid gap-4 md:grid-cols-4 items-start">
+        <section className="grid gap-4 sm:grid-cols-2 items-start">
           <SummaryCard
             label="Office"
             value={selectedOffice?.name ?? "Selected earlier"}
@@ -296,9 +304,10 @@ export default function BookVisitPage() {
           <SummaryCard
             label="Assigned host"
             value={
+              bookedHostName ??
               selectedHost?.name ??
               selectedSlot?.host?.name ??
-              "Auto-assigned by system"
+              "Assigned by the office"
             }
             icon={Users}
           />

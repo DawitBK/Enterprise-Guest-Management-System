@@ -19,7 +19,9 @@ import { QUEUE_NAMES } from "../../infrastructure/queue/queue";
 import { enqueueJob } from "../../infrastructure/events/outbox.service";
 import { OcrService } from "../../shared/services/ocr.service";
 import { logger } from "../../core/logger/logger";
-import { getSsoGrantedRoles, SsoRolesApiError } from "./sso-roles-client";
+import { getSsoEffectiveRoles, SsoRolesApiError } from "./sso-roles-client";
+import { composeTokenRoles, inferSsoRoleSource, type SsoRoleSource } from "./token-roles";
+import { applySsoRoleSet, type SsoRoleWriteResult } from "./sso-role-writer";
 import { generateOtp, hashOtp, otpMatches, otpChallengeIsLive, otpEmailJobPayload, OTP_PATTERN } from "../../shared/utils/otp";
 import { isSessionRevoked, revokeUserSessions } from "../../shared/services/session-revocation.service";
 import { logAudit } from "../../shared/services/audit.service";
@@ -84,6 +86,8 @@ export interface SsoSessionRequest {
   givenName?: string;
   familyName?: string;
   initialRoles?: string[];
+  /** Where SSO got `initialRoles` from; see token-roles.ts. Absent from an SSO that predates it. */
+  initialRolesSource?: SsoRoleSource;
   initialOfficeId?: number | null;
 }
 
@@ -304,24 +308,28 @@ export class AuthService {
    * SSO — the one login path where SSO's per-user role grant (written by GMS's
    * own admin UI via setSsoGrantedRoles, see sso-roles-client.ts) had no effect
    * until the token was refreshed or the user re-logged in via the SSO bridge.
-   * Same precedence issueSsoSession already applies to bridged logins: an
-   * explicit SSO grant, when one exists, wins over the local table. If SSO has
-   * no grant for this user (empty array) or is unreachable, fall back to the
-   * local roles unchanged — login must not hard-fail just because SSO is down,
-   * matching the degrade-to-default pattern already used by
-   * resolveEdamsRolesFromGroups on the SSO side.
+   * Same rule issueSsoSession applies to bridged logins, through the one function
+   * both use (composeTokenRoles in token-roles.ts): an explicit SSO grant replaces
+   * the local roles, a role SSO maps from the person's groups is ADDED to the local
+   * ones, and SSO's lone `guest` fallback never demotes anyone. The bridge, native
+   * login, the 2FA step and every refresh all read SSO's answer with its source
+   * (getSsoEffectiveRoles), so they cannot disagree; they used to, and a person
+   * mapped to super_admin in SSO but a host here signed in as a super admin and one
+   * refresh later became a host (403 on the admin page, then a sign-in loop).
+   * If SSO is unreachable, fall back to the local roles unchanged — login must not
+   * hard-fail just because SSO is down, matching the degrade-to-default pattern
+   * already used by resolveEdamsRolesFromGroups on the SSO side.
    */
   private async resolveTokenRoles(user: AuthUserLike & { email: string }): Promise<AuthUserLike> {
+    const localRoleNames = (user.roles ?? []).map((role) => (typeof role === "string" ? role : role.name));
+    let sso: Awaited<ReturnType<typeof getSsoEffectiveRoles>> = null;
     try {
-      const grantedRoles = await getSsoGrantedRoles(user.email);
-      if (grantedRoles.length > 0) {
-        return { ...user, roles: grantedRoles.map((name) => ({ name })) };
-      }
+      sso = await getSsoEffectiveRoles(user.email);
     } catch (err) {
       const reason = err instanceof SsoRolesApiError ? err.message : (err as Error).message;
-      logger.warn({ email: user.email, reason }, "SSO role resolution failed at native login — falling back to GMS's local roles table");
+      logger.warn({ email: user.email, reason }, "SSO role resolution failed — falling back to GMS's local roles table");
     }
-    return user;
+    return { ...user, roles: composeTokenRoles(localRoleNames, sso).map((name) => ({ name })) };
   }
 
   /**
@@ -381,15 +389,18 @@ export class AuthService {
       throw new AppError('GMS account is not active', ErrorCodes.AUTH_UNAUTHORIZED, 401);
     }
 
+    // The same rule native login and every refresh use (token-roles.ts), so a bridged sign-in and the refresh that follows it cannot disagree.
     const ssoRoles = (request.initialRoles ?? []).filter(Boolean);
     const localRoleNames = (user.roles ?? []).map((role: { name: string } | string) =>
       typeof role === 'string' ? role : role.name,
     );
-    const ssoIsOnlyGuest = ssoRoles.length === 1 && ssoRoles[0] === 'guest';
-    const preferSsoRoles = ssoRoles.length > 0 && !(ssoIsOnlyGuest && localRoleNames.length > 0);
-    const tokenUser = preferSsoRoles
-      ? { ...user, roles: ssoRoles.map((name) => ({ name })) }
-      : user;
+    const tokenRoleNames = composeTokenRoles(
+      localRoleNames,
+      ssoRoles.length > 0
+        ? { roles: ssoRoles, source: request.initialRolesSource ?? inferSsoRoleSource(ssoRoles) }
+        : null,
+    );
+    const tokenUser = { ...user, roles: tokenRoleNames.map((name) => ({ name })) };
 
     return this.generateTokens(
       tokenUser,
@@ -428,6 +439,31 @@ export class AuthService {
     }
 
     return revoked;
+  }
+
+  /**
+   * SSO sets (gives AND takes away) a person's GMS roles. See sso-role-writer.ts for the whole rule. This is the one place the SSO
+   * console's role changes reach `user_roles`, and it deliberately never calls back into SSO (no sso-roles-client here): GMS's own admin
+   * UI path (user.service.ts setUserRoles) writes through to SSO, and this is the opposite direction, so there is no loop.
+   * Returns null when there is no GMS account for the address (SSO then relies on first-sign-in provisioning).
+   */
+  public async setRolesFromSso(email: string, roles: string[], actor: string): Promise<SsoRoleWriteResult | null> {
+    return applySsoRoleSet<Transaction>(
+      {
+        runInTransaction: (work) => withTransaction(work),
+        findUserByEmail: async (address, transaction) => {
+          const found = await this.authRepository.findUserByEmail(address, transaction);
+          return found ? ((found as any).toJSON ? (found as any).toJSON() : found) : null;
+        },
+        findExistingRoleNames: (names, transaction) => this.authRepository.findExistingRoleNames(names, transaction),
+        resolveUserOfficeId: (userId, transaction) => this.authRepository.resolveUserOfficeId(userId, transaction),
+        replaceUserRoles: (userId, names, transaction) => this.authRepository.replaceUserRoles(userId, names, transaction),
+        audit: (entry, transaction) =>
+          logAudit(null, entry.action, "User", entry.userId, entry.before, entry.after, transaction),
+        revokeSessions: (userId) => revokeUserSessions(userId),
+      },
+      { email, roles, actor },
+    );
   }
 
   public async listSsoOffices(): Promise<InternalOfficeOption[]> {

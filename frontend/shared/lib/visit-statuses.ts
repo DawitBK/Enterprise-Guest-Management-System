@@ -176,6 +176,72 @@ export const DASHBOARD_VISIT_STATUS_KEYS = [
   "REASSIGNED_RESCHEDULED",
 ] as const;
 
+/**
+ * Statuses a person can FILTER the visit lists by. Every stored status has visits behind it, and the backend filters by any of them, so the filter
+ * offers all of them, including ESCALATED (the reception intervention queue) and EXPIRED, which the manual status control below must not offer.
+ */
+export const VISIT_FILTER_STATUS_KEYS = [
+  ...DASHBOARD_VISIT_STATUS_KEYS,
+  "ESCALATED",
+  "EXPIRED",
+] as const;
+
+/**
+ * Visits a person can still Approve or Decline from the screens: the backend's APPROVABLE_VISIT_STATUSES minus APPROVED (already decided).
+ * ESCALATED is included so whoever an escalation lands on (management, reception) gets the same Approve / Decline buttons as for a new request.
+ * visit-status-parity.test.ts ties this list to the backend.
+ */
+export const DECIDABLE_VISIT_STATUSES = ["PENDING", "ESCALATED"] as const;
+export const isDecidableVisitStatus = (status?: string | null) =>
+  (DECIDABLE_VISIT_STATUSES as readonly string[]).includes(String(status));
+
+/**
+ * Statuses the backend lets `PATCH /visits/:id/status` set: the operator list minus the three that need a new slot or host (those go through the
+ * reschedule and reassign actions, which the backend insists on). Mirrors backend/src/modules/visits/visit-statuses.ts
+ * (OPERATOR_VISIT_STATUSES minus DEDICATED_ENDPOINT_VISIT_STATUSES); backend/src/tests/visit-status-parity.test.ts fails if they drift.
+ */
+export const MANUAL_VISIT_STATUS_KEYS = [
+  "PENDING",
+  "APPROVED",
+  "DECLINED",
+  "CHECKED_IN",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+] as const;
+
+/**
+ * The lifecycle: which status may follow which. A copy of VisitStateMachine.TRANSITIONS in the backend (core/status/VisitStateMachine.ts), kept
+ * here so the screen offers only moves the server will accept instead of every status and then an "Illegal lifecycle transition" error.
+ * backend/src/tests/visit-status-parity.test.ts reads this table and fails on any difference.
+ */
+export const VISIT_TRANSITIONS: Record<VisitStatusKey, readonly VisitStatusKey[]> = {
+  PENDING: ["APPROVED", "DECLINED", "CANCELLED", "EXPIRED", "ESCALATED", "REASSIGNED", "REASSIGNED_RESCHEDULED"],
+  APPROVED: ["CHECKED_IN", "CANCELLED", "NO_SHOW", "RESCHEDULED", "EXPIRED", "ESCALATED", "REASSIGNED", "REASSIGNED_RESCHEDULED"],
+  DECLINED: ["PENDING"],
+  RESCHEDULED: ["PENDING", "APPROVED", "CANCELLED", "ESCALATED", "REASSIGNED", "REASSIGNED_RESCHEDULED", "EXPIRED"],
+  REASSIGNED: ["PENDING", "APPROVED", "DECLINED", "CANCELLED", "ESCALATED", "REASSIGNED", "REASSIGNED_RESCHEDULED", "EXPIRED"],
+  REASSIGNED_RESCHEDULED: ["PENDING", "APPROVED", "DECLINED", "CANCELLED", "ESCALATED", "REASSIGNED", "REASSIGNED_RESCHEDULED", "EXPIRED"],
+  CHECKED_IN: ["IN_PROGRESS", "COMPLETED", "CANCELLED"],
+  IN_PROGRESS: ["COMPLETED", "ESCALATED"],
+  COMPLETED: [],
+  CANCELLED: ["PENDING"],
+  NO_SHOW: ["RESCHEDULED", "CANCELLED"],
+  ESCALATED: ["APPROVED", "DECLINED", "CHECKED_IN", "CANCELLED", "REASSIGNED", "EXPIRED"],
+  EXPIRED: ["RESCHEDULED", "CANCELLED"],
+};
+
+/**
+ * What the manual status control offers for a visit that is in `current`: the visit's own status (so the box shows where it is, including
+ * ESCALATED and EXPIRED, which are not selectable targets) plus every manual status the lifecycle allows next.
+ */
+export function manualStatusOptions(current: string): VisitStatusKey[] {
+  const next = (VISIT_TRANSITIONS as Record<string, readonly VisitStatusKey[] | undefined>)[current] ?? [];
+  const options = MANUAL_VISIT_STATUS_KEYS.filter((s) => s !== current && next.includes(s));
+  return (current in VISIT_STATUSES ? [current as VisitStatusKey, ...options] : options);
+}
+
 /** Statuses that are considered "active" (not terminal) */
 export const ACTIVE_STATUSES: VisitStatusKey[] = [
   "PENDING",

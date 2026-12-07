@@ -1,4 +1,5 @@
 import { Op } from "sequelize";
+import { excludePlatformAdminsWhere } from "../../shared/auth/platform-admin";
 import { resolveSortColumn, resolveSortOrder } from "../../core/utils/sorting";
 import {
   GuestProfile,
@@ -49,7 +50,8 @@ export class GuestRepository {
     sortOrder: string = "DESC",
     scopedOfficeId?: number,
   ) {
-    const include = [{ model: User, as: "user", required: true }];
+    // The platform administrator is in no list of people, as a guest either (shared/auth/platform-admin.ts).
+    const include = [{ model: User, as: "user", required: true, where: excludePlatformAdminsWhere() }];
     const where: any = {};
 
     /**
@@ -204,6 +206,10 @@ export class GuestRepository {
   }
 
   public async getVisitStatsForUsers(userIds: number[]) {
+    // An empty page of guests (a fresh office, or a search that matches nobody) has nothing to count. Without this, the two queries below ran with
+    // `IN ()`, which is not valid SQL: the list answered 400 INVALID_INPUT instead of an empty list.
+    if (userIds.length === 0) return new Map<number, any>();
+
     const visits = await Visit.findAll({
       where: { guest_id: { [Op.in]: userIds } },
       attributes: ["guest_id", "status", "scheduled_start", "scheduled_end"],

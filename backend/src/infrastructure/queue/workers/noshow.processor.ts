@@ -62,7 +62,8 @@ export async function processNoShowJob(visitId: number): Promise<void> {
           hostUserId,
           'Guest No-Show',
           `Visit #${visitId} guest did not check in within the scheduled window. The visit has been marked as no-show and the time slot has been released.`,
-          'NO_SHOW'
+          'NO_SHOW',
+          { visit_id: visitId }
         );
       }
     }

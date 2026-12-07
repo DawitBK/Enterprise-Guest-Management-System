@@ -105,6 +105,8 @@ export const envSchema = z.object({
   RATE_LIMIT_CRITICAL_MAX: z.string().default('60').transform(Number),
   RATE_LIMIT_USER_MAX: z.string().default('5000').transform(Number),
   OUTBOX_POLL_INTERVAL_MS: z.string().default('5000').transform(Number),
+  // How often the lifecycle sweeper looks for visits whose timed job never ran (host SLA, no-show, expiry). 0 turns it off.
+  VISIT_SWEEP_INTERVAL_MS: z.string().default('120000').transform(Number),
   ENABLE_QUEUE_WORKERS: z.string().default('true').transform((value) => value === 'true'),
   ENABLE_OUTBOX_POLLING: z.string().default('true').transform((value) => value === 'true'),
   ENABLE_UNIFI_ACCESS_POLLING: z.string().default('false').transform((value) => value === 'true'),

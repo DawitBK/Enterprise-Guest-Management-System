@@ -15,6 +15,7 @@ import { QUEUE_NAMES } from "../../infrastructure/queue/queue";
 import { VisitActor } from "./visit.types";
 import { VisitScopePolicy } from "./visit.scope.policy";
 import { VISIT_STATUS_EVENT_MAP, assertValidVisitTransition } from "./visit.policy";
+import { DEDICATED_ENDPOINT_VISIT_STATUSES } from "./visit-statuses";
 import {
   NON_OCCUPYING_VISIT_STATUSES,
   VISIT_STATUS_APPROVED,
@@ -23,7 +24,7 @@ import {
   VISIT_STATUS_ESCALATED,
   VISIT_STATUS_PENDING,
 } from "../../core/status/status-catalog";
-import { computeGraceDeadline, computeNoShowDeadline } from "../../config/visit-policy.config";
+import { computeGraceDeadline, computeNoShowDeadline, VISIT_POLICY } from "../../config/visit-policy.config";
 
 /**
  * VisitTransitionService
@@ -63,7 +64,7 @@ export class VisitTransitionService {
       const normalizedActor =
         typeof actor === "number" ? { id: actor, roles: ["admin"] } : actor;
 
-      await this.scopePolicy.assertActorCanManageVisit(visit as any, normalizedActor);
+      await this.scopePolicy.assertActorCanManageVisit(visit as any, normalizedActor, t);
       assertValidVisitTransition(String((visit as any).status), newStatus);
 
       /**
@@ -83,7 +84,8 @@ export class VisitTransitionService {
        * The dedicated endpoints (rescheduleVisit, reassignVisit) do the whole
        * job. Refusing here is what makes them the only way in.
        */
-      const REQUIRES_DEDICATED_ENDPOINT: Record<string, string> = {
+      // Typed on the shared list, so the two cannot disagree: a status added to one and not the other is a compile error.
+      const REQUIRES_DEDICATED_ENDPOINT: Record<(typeof DEDICATED_ENDPOINT_VISIT_STATUSES)[number], string> = {
         RESCHEDULED: "POST /visits/:id/reschedule",
         REASSIGNED: "POST /visits/:id/reassign",
         REASSIGNED_RESCHEDULED: "POST /visits/:id/reassign",
@@ -93,7 +95,7 @@ export class VisitTransitionService {
       // of the work, so they do not come through here. Every caller that does
       // (approvals, check-in, the no-show worker, the UniFi webhook) sets one
       // of APPROVED / DECLINED / CHECKED_IN / COMPLETED / NO_SHOW.
-      const dedicated = REQUIRES_DEDICATED_ENDPOINT[newStatus];
+      const dedicated = (REQUIRES_DEDICATED_ENDPOINT as Record<string, string | undefined>)[newStatus];
       if (dedicated) {
         throw new AppError(
           `${newStatus} cannot be set directly — it requires a new host or timeslot to be chosen. Use ${dedicated}.`,
@@ -209,7 +211,7 @@ export class VisitTransitionService {
             
             if (!Number.isNaN(scheduledStart.getTime())) {
               // 1. Schedule NO_SHOW check (1 hour after scheduled_start per user request)
-              const noShowAt = new Date(scheduledStart.getTime() + 60 * 60 * 1000);
+              const noShowAt = new Date(scheduledStart.getTime() + VISIT_POLICY.NO_SHOW_CHECK_DELAY_MINUTES * 60 * 1000);
               await enqueueJob(QUEUE_NAMES.NO_SHOW, "NoShowCheck", { visitId }, t, {
                 type: "Visit",
                 id: visitId,

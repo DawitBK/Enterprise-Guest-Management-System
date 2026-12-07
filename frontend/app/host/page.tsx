@@ -28,6 +28,7 @@ import {
 import { useVisitNotifications } from "@shared/hooks/useVisitNotifications";
 import { LiveDemoButton } from "@shared/components/LiveDemoButton";
 import { buildPieStops } from '@shared/lib/pie-stops';
+import { isDecidableVisitStatus } from '@shared/lib/visit-statuses';
 
 export default function HostDashboardPage() {
   useVisitNotifications();
@@ -65,7 +66,7 @@ export default function HostDashboardPage() {
   }, [hostQuery, visits]);
 
   const pending = useMemo(
-    () => filteredVisits.filter((visit) => visit.status === "PENDING"),
+    () => filteredVisits.filter((visit) => isDecidableVisitStatus(visit.status)),
     [filteredVisits],
   );
   const arrivals = useMemo(
@@ -173,7 +174,7 @@ export default function HostDashboardPage() {
           value={stats?.summary?.APPROVED ?? 0}
           icon={DoorOpen}
           toneClassName="text-cyan-400"
-          href="/host/visits?statusGroup=READY_ARRIVALS"
+          href="/host/visits?status_group=READY_ARRIVALS"
         />
         <MetricCard
           label="Completed visits"
@@ -187,7 +188,7 @@ export default function HostDashboardPage() {
           value={stats?.summary?.ESCALATED ?? 0}
           icon={XCircle}
           toneClassName="text-rose-400"
-          href="/host/visits?statusGroup=ESCALATED"
+          href="/host/visits?status=ESCALATED"
         />
       </section>
 
@@ -364,7 +365,7 @@ export default function HostDashboardPage() {
                     </p>
                   </button>
 
-                  {visit.status === "PENDING" ? (
+                  {isDecidableVisitStatus(visit.status) ? (
                     <div
                       className="mt-4 flex flex-wrap gap-3"
                       aria-label={`Decision actions for visit ${visit.id}`}

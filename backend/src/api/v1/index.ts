@@ -22,6 +22,7 @@ import internalSsoRoutes from '../../modules/auth/internal-sso.routes';
 import licenseRoutes from '../../modules/license/license.routes';
 import { licenseGuard } from '../../modules/license/license.guard';
 import { incidentGuard } from '../../modules/license/incident.guard';
+import { maskPlatformAdminResponses } from '../../shared/middleware/platformAdminMask';
 
 const router = Router();
 
@@ -57,6 +58,8 @@ router.get('/metrics', async (_req, res) => {
  * state unconfigured/unknown. The allowlist and the route-group -> module map live in
  * modules/license/license.routing.ts.
  */
+// The platform administrator is invisible to everyone else: one rule on every JSON reply (shared/middleware/platformAdminMask.ts). Before every route group.
+router.use(maskPlatformAdminResponses);
 // Read-only containment while an incident lock is in force (INCIDENT_LOCK_FILE; unset = no effect). Before the licence guard: it never needs the licence.
 router.use(incidentGuard);
 router.use(licenseGuard);

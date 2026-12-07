@@ -48,7 +48,7 @@ import {
 } from "@shared/lib/time-slots";
 import { differenceInSeconds } from "date-fns";
 import {
-  DASHBOARD_VISIT_STATUS_KEYS,
+  manualStatusOptions,
   readableVisitStatus,
 } from "@shared/lib/visit-statuses";
 import {
@@ -128,11 +128,13 @@ export function ManagementPanel() {
   useEffect(() => {
     if (isOpen && id) {
       // Refetch current entity data when panel opens
-      if (type === "GUEST" || type === "VISIT") refetchGuest();
+      // A refetch ignores `enabled`. For a visit the guest's id is only known once the visit has loaded; refetching
+      // before that sent `GET /guests/undefined` (a 400) every time the drawer opened.
+      if (type === "GUEST" || (type === "VISIT" && visitGuestId)) refetchGuest();
       if (type === "HOST") refetchHost();
       if (type === "VISIT") refetchVisit();
     }
-  }, [isOpen, id, type, refetchGuest, refetchHost, refetchVisit]);
+  }, [isOpen, id, type, visitGuestId, refetchGuest, refetchHost, refetchVisit]);
 
   const { data: historyData, isLoading: isLoadingHistory } = useQuery({
     queryKey: ["visit-history", type, id, visitGuestId],
@@ -1333,7 +1335,7 @@ function VisitActionsSection({
                 onChange={(e) => setSelectedStatus(e.target.value)}
                 className="ui-input flex-1 py-2 text-xs"
               >
-                {DASHBOARD_VISIT_STATUS_KEYS.map((s) => (
+                {manualStatusOptions(visit.status).map((s) => (
                   <option key={s} value={s}>
                     {readableVisitStatus(s)}
                   </option>
@@ -1707,14 +1709,7 @@ function VisitActionsSection({
                   <button
                     key={u.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedSuperHostId(Number(u.id));
-                      const roleName = u.user?.roles?.[0]?.name?.replace('_', ' ') || 'Management';
-                      setNote((prev) => {
-                        const cleanNote = prev.replace(/^\[Target: [^\]]+\]\s*/, "");
-                        return `[Target: ${u.user?.full_name} (${roleName})] ${cleanNote}`;
-                      });
-                    }}
+                    onClick={() => setSelectedSuperHostId(Number(u.id))}
                     className={clsx(
                       "rounded-xl border px-3 py-3 text-left transition-all flex items-center justify-between",
                       selectedSuperHostId === Number(u.id)
@@ -1742,13 +1737,9 @@ function VisitActionsSection({
           </div>
 
           <textarea
-            maxLength={Math.max(0, GMS_LIMITS.visitNote - (note.match(/^\[Target: [^\]]+\]\s*/)?.[0].length ?? 0))}
-            value={note.replace(/^\[Target: [^\]]+\]\s*/, "")}
-            onChange={(e) => {
-              const targetMatch = note.match(/^\[Target: [^\]]+\]/);
-              const prefix = targetMatch ? `${targetMatch[0]} ` : "";
-              setNote(`${prefix}${e.target.value}`);
-            }}
+            maxLength={GMS_LIMITS.visitReason}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
             placeholder="Reason for escalation"
             className="ui-input min-h-[96px] py-2 px-3 text-xs"
           />

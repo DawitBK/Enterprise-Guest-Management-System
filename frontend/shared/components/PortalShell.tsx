@@ -37,6 +37,8 @@ import { useLicenseStatus } from "@features/license/hooks";
 import type { LicenseStatus } from "@features/license/types";
 import { isLicenseModuleEnabled } from "@shared/lib/license";
 import { useResetOnChange } from '@shared/hooks/useResetOnChange';
+import { notificationTarget } from '@shared/lib/notification-links';
+import { useManagementStore } from '@state/management.store';
 
 type PortalShellProps = PropsWithChildren<{
   portalRole: string;
@@ -164,6 +166,7 @@ export function PortalShell({
 }: PortalShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const openManagementPanel = useManagementStore((state) => state.open);
   const { isSuperRole } = usePermission();
   const clearSession = useAuthStore((state) => state.clearSession);
   const roles = useAuthStore((state) => state.roles);
@@ -205,24 +208,26 @@ export function PortalShell({
       });
   };
 
-  const notificationHref = (type: string) => {
-    if (type.includes("ESCALATED")) return "/reception/visits?status=ESCALATED";
-    if (type.includes("CHECKIN")) return "/reception/checkin";
-    if (type.includes("HOST")) return "/host/visits";
-    if (type.includes("VISIT")) return "/dashboard/visits";
-    return `${homeHref}/notifications`.replace("//", "/");
-  };
-
+  // Where a notification leads is decided in one place (shared/lib/notification-links.ts), shared with the
+  // notification centre page: a staff member opens the visit it is about in place, a guest goes to that visit.
   const openNotification = async (item: {
     id: number;
     type: string;
     is_read: boolean;
+    metadata?: Record<string, unknown> | null;
   }) => {
     if (!item.is_read) {
       markRead.mutate(item.id);
     }
     setNotificationsOpen(false);
-    router.push(notificationHref(item.type));
+    const target = notificationTarget(item, homeHref);
+    if (target.kind === "visit-panel") {
+      openManagementPanel("VISIT", target.visitId);
+    } else if (target.kind === "link") {
+      router.push(target.href);
+    } else {
+      router.push(`${homeHref}/notifications`.replace("//", "/"));
+    }
   };
 
   const handleSidebarResize = (e: React.MouseEvent) => {

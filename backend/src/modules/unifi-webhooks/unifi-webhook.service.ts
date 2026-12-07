@@ -489,7 +489,7 @@ export class UniFiWebhookService {
       'Guest Entry Logged',
       'Your entry event was received from UniFi Access and recorded successfully.',
       'ENTRY_LOGGED',
-      payload.metadata
+      { ...(payload.metadata ?? {}), visit_id: visit.id }
     );
     await this.guestService.markGuestVisit(visit.guest_id, payload.occurred_at ? new Date(payload.occurred_at) : new Date());
     await logAudit(null, 'UNIFI_ACCESS_GRANTED', 'Visit', visit.id, null, payload);
@@ -525,7 +525,7 @@ export class UniFiWebhookService {
         'Access Credential Confirmed',
         'UniFi Access confirmed that your credential is active and ready to use.',
         'CREDENTIAL_SYNCED',
-        payload.metadata
+        { ...(payload.metadata ?? {}), visit_id: visit.id }
       );
     }
 
@@ -545,7 +545,7 @@ export class UniFiWebhookService {
         'Access Attempt Denied',
         'A door access attempt was denied. Please contact reception if you still need help entering.',
         'ACCESS_DENIED',
-        payload.metadata
+        { ...(payload.metadata ?? {}), visit_id: visit.id }
       );
       await logAudit(null, 'UNIFI_ACCESS_DENIED', 'Visit', visit.id, null, payload);
       return { ignored: false, message: 'Denied access event recorded against the visit.' };
@@ -587,7 +587,7 @@ export class UniFiWebhookService {
       'Visit Completed',
       'Your exit or completion event was recorded from UniFi Access.',
       'VISIT_COMPLETED',
-      payload.metadata
+      { ...(payload.metadata ?? {}), visit_id: visit.id }
     );
     await logAudit(null, 'UNIFI_GUEST_EXIT', 'Visit', visit.id, null, payload);
     return { ignored: false, message: 'Guest exit processed.' };
@@ -625,7 +625,7 @@ export class UniFiWebhookService {
           ? 'Your guest access window has expired.'
           : 'Your UniFi guest access was revoked.',
         status === CREDENTIAL_STATUS_EXPIRED ? 'CREDENTIAL_EXPIRED' : 'CREDENTIAL_REVOKED',
-        payload.metadata
+        { ...(payload.metadata ?? {}), visit_id: visit.id }
       );
     }
 

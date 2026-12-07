@@ -24,6 +24,7 @@ import {
   VISIT_STATUS_PENDING,
   VISIT_STATUS_RESCHEDULED,
 } from "../../core/status/status-catalog";
+import { PLATFORM_ADMIN_EMAIL_PATTERN } from '../../shared/auth/platform-admin';
 
 const VISIT_INCLUDE = [
   {
@@ -142,8 +143,9 @@ export class VisitRepository {
         { "$guest.phone$": { [Op.iLike]: `%${q}%` } },
         { "$guest.guestProfile.government_id$": { [Op.iLike]: `%${q}%` } },
         { "$guest.guestProfile.company$": { [Op.iLike]: `%${q}%` } },
-        { "$assignedHost.user.full_name$": { [Op.iLike]: `%${q}%` } },
-        { "$assignedHost.user.email$": { [Op.iLike]: `%${q}%` } },
+        // Never match on the platform administrator as host: a visit that turns up when its name is typed would confirm it exists (shared/auth/platform-admin.ts).
+        { [Op.and]: [{ "$assignedHost.user.full_name$": { [Op.iLike]: `%${q}%` } }, { "$assignedHost.user.email$": { [Op.notILike]: PLATFORM_ADMIN_EMAIL_PATTERN } }] },
+        { [Op.and]: [{ "$assignedHost.user.email$": { [Op.iLike]: `%${q}%` } }, { "$assignedHost.user.email$": { [Op.notILike]: PLATFORM_ADMIN_EMAIL_PATTERN } }] },
       ];
     }
     return where;
@@ -264,15 +266,19 @@ export class VisitRepository {
    */
   public async countByStatus(filter: any) {
     const where = this.normalizeFilter(filter);
+    // The same joins the list uses: a search (`q`) or a credential filter names columns of the joined tables, and without the joins this query failed
+    // with "missing FROM-clause entry for table guest", which made EVERY text search of the visits list answer 400 (found 2026-12-06).
     return Visit.findAll({
       where,
+      include: this.buildVisitIncludes(filter) as any,
+      includeIgnoreAttributes: false,
       attributes: [
-        "status",
-        [fn("COUNT", col("id")), "count"],
+        [col("Visit.status"), "status"],
+        [fn("COUNT", fn("DISTINCT", col("Visit.id"))), "count"],
       ],
-      group: ["status"],
+      group: [col("Visit.status")],
       raw: true,
-    }) as unknown as Promise<{ status: string; count: number }[]>;
+    } as any) as unknown as Promise<{ status: string; count: number }[]>;
   }
   
   public async countByDay(filter: any, days: number = 7) {
@@ -283,14 +289,16 @@ export class VisitRepository {
 
     return Visit.findAll({
       where,
+      include: this.buildVisitIncludes(filter) as any,
+      includeIgnoreAttributes: false,
       attributes: [
-        [fn("DATE_TRUNC", "day", col("scheduled_start")), "day"],
-        [fn("COUNT", col("id")), "count"],
+        [fn("DATE_TRUNC", "day", col("Visit.scheduled_start")), "day"],
+        [fn("COUNT", fn("DISTINCT", col("Visit.id"))), "count"],
       ],
-      group: [fn("DATE_TRUNC", "day", col("scheduled_start"))],
-      order: [[fn("DATE_TRUNC", "day", col("scheduled_start")), "ASC"]],
+      group: [fn("DATE_TRUNC", "day", col("Visit.scheduled_start"))],
+      order: [[fn("DATE_TRUNC", "day", col("Visit.scheduled_start")), "ASC"]],
       raw: true,
-    }) as unknown as Promise<{ day: string; count: number }[]>;
+    } as any) as unknown as Promise<{ day: string; count: number }[]>;
   }
 
   public async softDelete(id: number) {

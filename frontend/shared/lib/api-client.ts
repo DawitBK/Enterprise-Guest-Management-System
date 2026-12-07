@@ -10,6 +10,10 @@ import { LICENSE_ERROR_MESSAGES, isLicenseErrorCode } from '@shared/lib/license'
 export const apiClient = axios.create({
   baseURL: resolveApiBaseUrl(),
   withCredentials: true,
+  // Arrays go out as `roles=a&roles=b`. Axios' default is `roles[]=a&roles[]=b`, and Express 5 parses the query
+  // with the SIMPLE parser, which keeps the key literally as "roles[]" — so the server never saw the filter. The
+  // escalation picker asked for Super Host / Super Reception and was handed every host in the office.
+  paramsSerializer: { indexes: null },
 });
 
 type RetryableRequestConfig = InternalAxiosRequestConfig & {
