@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import { AppError } from "../../core/errors/AppError";
 import { ErrorCodes } from "../../core/errors/errorCodes";
 import { VISIT_POLICY } from "../../config/visit-policy.config";
+import { appConfig } from "../../config/app.config";
 import {
   isAdminRole,
   isHostRole,
@@ -905,6 +906,20 @@ export class AvailabilityService {
     }));
   }
 
+  /**
+   * Rebuilds an office's future slots after its time zone changed (or was first set): every rule of the office has its future UNBOOKED slots removed and
+   * written again in the new zone. Booked slots are left exactly as they are, so nobody's appointment moves; the rule then reads in the new zone from
+   * the next slot on. Returns how many rules were rebuilt.
+   */
+  public async rebuildOfficeSlots(officeId: number, horizonDays = 45) {
+    const rules = await this.repository.findRulesByOffice(Number(officeId));
+    for (const rule of rules) {
+      await this.repository.deleteFutureUnbookedSlotsForRule(Number((rule as any).id));
+      await this.materializeRuleSlots(rule, horizonDays);
+    }
+    return rules.length;
+  }
+
   private async materializeRuleSlots(rule: any, horizonDays: number) {
     const { DEFAULT_SLOT_DURATION_MINUTES } = VISIT_POLICY;
     
@@ -1025,7 +1040,7 @@ export class AvailabilityService {
 
   private async resolveOfficeTimezone(officeId?: number | null) {
     if (!officeId) {
-      return "UTC";
+      return appConfig.businessTimezone;
     }
 
     return this.repository.findOfficeTimezone(Number(officeId));

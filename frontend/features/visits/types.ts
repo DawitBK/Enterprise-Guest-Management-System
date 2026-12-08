@@ -122,6 +122,8 @@ export interface Visit {
   } | null;
   created_at: string;
   updated_at: string;
+  /** Set only on an archived visit (the archived list returns them); null on a live one. */
+  archived_at?: string | null;
   is_vip?: boolean;
   rating?: number | null;
   rating_comment?: string | null;

@@ -189,7 +189,7 @@ describe('audit trail coverage', () => {
     jest.spyOn(service as any, 'resolveManagedHostId').mockResolvedValue(6);
     jest.spyOn(service as any, 'validatePatternPayload').mockReturnValue(undefined);
     jest.spyOn(service as any, 'requireHostById').mockResolvedValue({ id: 6, office_id: 1 });
-    jest.spyOn(service as any, 'resolveOfficeTimezone').mockResolvedValue('UTC');
+    jest.spyOn(service as any, 'resolveOfficeTimezone').mockResolvedValue('Etc/GMT-3');
     jest.spyOn(service as any, 'validateTimeWindow').mockReturnValue(undefined);
     jest.spyOn(service as any, 'validateRuleEffectiveWindow').mockReturnValue(undefined);
     jest.spyOn(service as any, 'materializeRuleSlots').mockResolvedValue(undefined);

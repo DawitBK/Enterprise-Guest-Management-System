@@ -422,7 +422,7 @@ export const swaggerSpec = {
                   address: { type: "string" },
                   city: { type: "string" },
                   country: { type: "string" },
-                  timezone: { type: "string", example: "UTC" },
+                  timezone: { type: "string", example: "Etc/GMT-3" },
                 },
               },
             },

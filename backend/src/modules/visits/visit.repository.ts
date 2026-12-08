@@ -126,6 +126,11 @@ export class VisitRepository {
     delete where.sort_order;
     delete where.__hasCredential;
     delete where.__expiringSoon;
+    // The archived list: only soft-deleted rows (the caller also turns the paranoid filter off, see archivedOptions).
+    if (where.__archivedOnly) {
+      where.deleted_at = { [Op.ne]: null };
+    }
+    delete where.__archivedOnly;
 
     // Defensive: Sequelize throws if a WHERE key has an `undefined` value.
     // Remove keys with `undefined` or the literal string 'undefined' to avoid
@@ -238,6 +243,11 @@ export class VisitRepository {
     });
   }
 
+  /** Soft-deleted rows are only visible when asked for: the archived list turns Sequelize's paranoid filter off (the where then keeps only deleted ones). */
+  private archivedOptions(filter: any) {
+    return filter?.__archivedOnly ? { paranoid: false } : {};
+  }
+
   public async findAllPaginated(filter: any, limit: number, offset: number) {
     const where = this.normalizeFilter(filter);
     const include = this.buildVisitIncludes(filter);
@@ -256,6 +266,7 @@ export class VisitRepository {
         distinct: true,
         subQuery: false,
         include: include as any,
+        ...this.archivedOptions(filter),
       });
 
       return { rows, count };
@@ -284,6 +295,7 @@ export class VisitRepository {
       ],
       group: [col("Visit.status")],
       raw: true,
+      ...this.archivedOptions(filter),
     } as any) as unknown as Promise<{ status: string; count: number }[]>;
   }
   
@@ -304,6 +316,7 @@ export class VisitRepository {
       group: [fn("DATE_TRUNC", "day", col("Visit.scheduled_start"))],
       order: [[fn("DATE_TRUNC", "day", col("Visit.scheduled_start")), "ASC"]],
       raw: true,
+      ...this.archivedOptions(filter),
     } as any) as unknown as Promise<{ day: string; count: number }[]>;
   }
 

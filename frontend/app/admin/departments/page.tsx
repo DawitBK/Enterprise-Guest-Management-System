@@ -90,9 +90,9 @@ export default function AdminDepartmentsPage() {
     setEditingId(null);
     setForm({
       name: "",
-      office_id: officeScopedAdmin
-        ? Number(officeId)
-        : officeFilter ?? offices[0]?.id ?? 0,
+      // Always a number: office ids are bigint columns and arrive from the API as strings, and the create schema rejects a string
+      // ("Office id has an invalid value"). The form opens on "Select office" (0), so a reset must not silently pick the first office either.
+      office_id: officeScopedAdmin ? Number(officeId) : Number(officeFilter ?? 0),
     });
     setError(null);
     setFieldErrors({});
@@ -384,7 +384,7 @@ export default function AdminDepartmentsPage() {
                 }
                 className="ui-input"
                 required
-                disabled={officeScopedAdmin}
+                disabled={officeScopedAdmin || editingId !== null}
               >
                 {!officeScopedAdmin ? <option value="">Select office</option> : null}
                 {offices.map((office) => (
@@ -393,6 +393,11 @@ export default function AdminDepartmentsPage() {
                   </option>
                 ))}
               </select>
+              {editingId !== null ? (
+                <p className="mt-2 text-xs text-slate-500">
+                  A department stays in the office it was created in. To use the name in another office, create it there.
+                </p>
+              ) : null}
             </Field>
 
             <Field label="Department Name" error={fieldErrors.name}>

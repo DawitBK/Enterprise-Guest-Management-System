@@ -35,6 +35,8 @@ import { DEFAULT_PAGE_SIZE } from "@shared/lib/pagination";
 import { useRoleContext } from "@shared/hooks/useRoleContext";
 import { useManagementStore } from "@state/management.store";
 import { buildPieStops } from '@shared/lib/pie-stops';
+import { statusWords } from '@shared/lib/visit-label';
+import { VISIT_FILTER_STATUS_KEYS } from '@shared/lib/visit-statuses';
 
 export default function ReceptionReportsPage() {
   const { activeRole } = useRoleContext();
@@ -227,11 +229,11 @@ export default function ReceptionReportsPage() {
               onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}
             >
               <option value="">All Statuses</option>
-              <option value="CHECKED_IN">Checked In</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="ESCALATED">Escalated</option>
-              <option value="NO_SHOW">No Show</option>
-              <option value="CANCELLED">Cancelled</option>
+              {VISIT_FILTER_STATUS_KEYS.map((visitStatus) => (
+                <option key={visitStatus} value={visitStatus}>
+                  {statusWords(visitStatus)}
+                </option>
+              ))}
             </select>
           </div>
           {isFiltered && (

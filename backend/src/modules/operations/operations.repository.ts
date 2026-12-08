@@ -1,6 +1,7 @@
 import { Op, QueryTypes, literal } from "sequelize";
 import { hideFromAuditWhere } from "../../shared/auth/platform-admin";
 import { logger } from "../../core/logger/logger";
+import { activeVisitorPredicate } from "../../shared/sql/active-visitor";
 import {
   AccessCredential,
   Approval,
@@ -111,8 +112,7 @@ export class OperationsRepository {
           HAVING COUNT(*) > 5
         ) frequent_guests) AS frequent_guests,
         COUNT(DISTINCT v.guest_id) FILTER (
-          WHERE v.status IN ('APPROVED', 'CHECKED_IN', 'IN_PROGRESS')
-            OR v.scheduled_start > NOW()
+          WHERE ${activeVisitorPredicate('v')}
         )::int AS active_visitors
       FROM visits v
       WHERE v.deleted_at IS NULL

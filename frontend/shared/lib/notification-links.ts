@@ -22,8 +22,8 @@ export const visitIdOf = (item: NotificationLike): number | null => {
 export function notificationTarget(item: NotificationLike, homeHref: string): NotificationTarget {
   const isGuest = homeHref === '/dashboard';
 
-  // Both end with the guest needing a new booking; the visit itself is closed and has nothing left to open.
-  if (isGuest && (item.type === 'REBOOK_VISIT' || item.type === 'VISIT_EXPIRED')) {
+  // All three end with the guest needing a new booking; the visit itself is closed and has nothing left to open.
+  if (isGuest && (item.type === 'REBOOK_VISIT' || item.type === 'VISIT_EXPIRED' || item.type === 'VISIT_NO_SHOW')) {
     return { kind: 'link', href: '/dashboard/book', label: 'Book a new visit' };
   }
 

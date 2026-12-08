@@ -71,7 +71,7 @@ describe('every validator refuses one character over the limit, and names the fi
   });
 
   it('offices, departments, services', () => {
-    const office = { name: 'HQ', address: '12345', city: 'Addis', country: 'ET', timezone: 'UTC', latitude: 1, longitude: 1 };
+    const office = { name: 'HQ', address: '12345', city: 'Addis', country: 'ET', timezone: 'Etc/GMT-3', latitude: 1, longitude: 1 };
     expect(createOfficeSchema.safeParse({ body: office }).success).toBe(true);
     for (const [field, key, label] of [['name', 'officeName', 'Office name'], ['address', 'officeAddress', 'Address'], ['city', 'city', 'City'], ['country', 'country', 'Country'], ['timezone', 'timezone', 'Timezone']] as const) {
       expect(messages(createOfficeSchema.safeParse({ body: { ...office, [field]: over(key) } }))).toContain(tooLong(label, key));

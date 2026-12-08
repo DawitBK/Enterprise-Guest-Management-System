@@ -44,6 +44,7 @@ import { IntelligenceCard, InfoBlock } from "@shared/components/ui/IntelligenceC
 import { useGuestsList } from "@features/guests/hooks";
 import { buildPieStops } from '@shared/lib/pie-stops';
 import { statusWords } from '@shared/lib/visit-label';
+import { VISIT_FILTER_STATUS_KEYS } from '@shared/lib/visit-statuses';
 
 export default function AdminReportsPage() {
   const { activeRole } = useRoleContext();
@@ -382,7 +383,10 @@ export default function AdminReportsPage() {
               <option value="">All Departments</option>
               {departmentsQuery.data?.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name}
+                  {/* Every office has its own "Finance", "HR"...: with all offices listed the bare name appears several times and cannot be told apart. */}
+                  {!filters.officeId && ((d as any).Office?.name || (d as any).office?.name)
+                    ? `${d.name} (${(d as any).Office?.name || (d as any).office?.name})`
+                    : d.name}
                 </option>
               ))}
             </select>
@@ -399,17 +403,11 @@ export default function AdminReportsPage() {
               }
             >
               <option value="">All Statuses</option>
-              <option value="APPROVED">Approved</option>
-              <option value="PENDING">Pending</option>
-              <option value="RESCHEDULED">Rescheduled</option>
-              <option value="CHECKED_IN">Checked in</option>
-              <option value="IN_PROGRESS">In progress</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="DECLINED">Declined</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="NO_SHOW">No show</option>
-              <option value="ESCALATED">Escalated</option>
-              <option value="EXPIRED">Expired</option>
+              {VISIT_FILTER_STATUS_KEYS.map((visitStatus) => (
+                <option key={visitStatus} value={visitStatus}>
+                  {statusWords(visitStatus)}
+                </option>
+              ))}
             </select>
           </div>
           <div className="space-y-1">

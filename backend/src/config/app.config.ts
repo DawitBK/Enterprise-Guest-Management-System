@@ -52,6 +52,7 @@ export const appConfig = {
    * sent to the sibling systems AND to GMS's own page routes, which never need it.
    */
   refreshCookiePath: '/api/v1',
+  businessTimezone: env.BUSINESS_TIMEZONE,
   clientUrl: env.CLIENT_URL,
   clientOrigin: toOrigin(env.CLIENT_URL),
   corsAllowedOrigins: (env.CORS_ALLOWED_ORIGINS ?? '')

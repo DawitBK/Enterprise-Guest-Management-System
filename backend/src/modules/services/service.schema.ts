@@ -16,9 +16,11 @@ const hostIds = z
   .optional()
   .default([]);
 
+// .trim() first: a name of only spaces is 2+ characters, so it passed .min(2) and was saved (found 2026-12-07 creating a department named "   ").
 export const createServiceSchema = z.object({
   body: z.object({
     name: z.string()
+      .trim()
       .min(2, 'Service name must be at least 2 characters long')
       .max(GMS_LIMITS.serviceName, tooLong('Service name', 'serviceName')),
     duration_minutes: z.number()
@@ -34,7 +36,7 @@ export const createServiceSchema = z.object({
 
 export const updateServiceSchema = z.object({
   body: z.object({
-    name: z.string().min(2).max(GMS_LIMITS.serviceName, tooLong('Service name', 'serviceName')).optional(),
+    name: z.string().trim().min(2).max(GMS_LIMITS.serviceName, tooLong('Service name', 'serviceName')).optional(),
     duration_minutes: z.number().int().positive().max(480).optional(),
     department_id: z.number().int().positive().optional(),
     office_id: z.number().int().positive().optional(),

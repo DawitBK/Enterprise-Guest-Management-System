@@ -20,6 +20,7 @@ export const useVisitsList = (params: {
   q?: string;
   sort_by?: string;
   sort_order?: string;
+  archived?: string;
 }) => {
   const { scopeKey } = useRoleContext();
 

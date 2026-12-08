@@ -202,8 +202,18 @@ export const useManagedVisits = (params: {
       }),
   });
 
+/** Archiving or restoring a visit moves it between the live visit lists and the archived list, so every "visits" query (every filter, page and portal) is stale. */
+function useVisitListInvalidation() {
+  const queryClient = useQueryClient();
+  const invalidateManagement = useManagementInvalidation();
+  return () => {
+    invalidateManagement();
+    queryClient.invalidateQueries({ queryKey: ["visits"] });
+  };
+}
+
 export const useArchiveManagedVisit = () => {
-  const invalidate = useManagementInvalidation();
+  const invalidate = useVisitListInvalidation();
   return useMutation({
     mutationFn: managementApi.archiveVisit,
     onSuccess: invalidate,
@@ -211,7 +221,7 @@ export const useArchiveManagedVisit = () => {
 };
 
 export const useRestoreManagedVisit = () => {
-  const invalidate = useManagementInvalidation();
+  const invalidate = useVisitListInvalidation();
   return useMutation({
     mutationFn: managementApi.restoreVisit,
     onSuccess: invalidate,

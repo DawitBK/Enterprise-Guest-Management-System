@@ -4,6 +4,7 @@ import { NotificationDomainService } from '../../../modules/notifications/notifi
 import { redisClient } from '../../cache/redis.client';
 import { sequelize } from '../../database/sequelize';
 import { logger } from '../../../core/logger/logger';
+import { formatBusinessTime } from '../../../shared/time/office-timezone';
 import { QUEUE_NAMES } from '../queue';
 import { trackJob } from './worker-observability';
 import { EmailService } from '../../email/email.service';
@@ -81,7 +82,7 @@ export async function processReminderJobData(data: any): Promise<void> {
         await new NotificationDomainService().createNotification(
           hostUserId,
           'Guest arriving soon',
-          `${v.guest.full_name ?? 'Your guest'} is due at ${new Date(v.scheduled_start).toLocaleTimeString()} (visit ${v.reference_number ?? visitId}).`,
+          `${v.guest.full_name ?? 'Your guest'} is due at ${formatBusinessTime(v.scheduled_start)} (visit ${v.reference_number ?? visitId}).`,
           'VISIT_REMINDER_HOST',
           { visit_id: visitId, scheduled_start: startIso },
         );

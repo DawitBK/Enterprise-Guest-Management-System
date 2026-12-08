@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect, useCallback, Fragment } from "react";
 import { format } from "date-fns";
+import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -19,6 +20,7 @@ import {
   ExternalLink,
   Activity,
   Trash2,
+  ArchiveRestore,
 } from "lucide-react";
 import PaginationControls from "@shared/components/PaginationControls";
 import { toast } from "sonner";
@@ -124,6 +126,8 @@ export default function AdminVisitsPage() {
   const [revealedIds, setRevealedIds] = useState<Set<number>>(new Set());
   const [statusDrafts, setStatusDrafts] = useState<Record<number, string>>({});
   const [selectedHostById, setSelectedHostById] = useState<Record<number, string>>({});
+  // The escalation target is its OWN state. It used to share selectedHostById with "Assign To": picking a manager for escalation also armed Reassign with that manager (a stray click moved the visit to them without escalating it), and picking an ordinary host under Assign To armed Confirm Escalation for a person the server refuses.
+  const [escalationTargetById, setEscalationTargetById] = useState<Record<number, string>>({});
   const [selectedSlotById, setSelectedSlotById] = useState<Record<number, string>>({});
   const [searchDateById, setSearchDateById] = useState<Record<number, string>>({});
   const [escalationReasonById, setEscalationReasonById] = useState<Record<number, string>>({});
@@ -263,7 +267,7 @@ export default function AdminVisitsPage() {
 
   const handleEscalate = async (visit: Visit) => {
     const escalationReason = escalationReasonById[visit.id]?.trim();
-    const targetHostId = selectedHostById[visit.id];
+    const targetHostId = escalationTargetById[visit.id];
     try {
       await escalateMutation.mutateAsync({
         id: visit.id,
@@ -303,13 +307,24 @@ export default function AdminVisitsPage() {
     <div className="space-y-8">
       {decisionFlow.dialog}
       <section className="ui-hero">
-        <h1 className="text-3xl font-semibold tracking-tight text-white">
-          Approval and Credential Console
-        </h1>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
-          Review pending requests, activate access, revoke credentials, and keep
-          lifecycle state accurate from one board.
-        </p>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-white">
+              Approval and Credential Console
+            </h1>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">
+              Review pending requests, activate access, revoke credentials, and keep
+              lifecycle state accurate from one board.
+            </p>
+          </div>
+          <Link
+            href="/admin/visits/archived"
+            className="ui-btn ui-btn-secondary flex items-center gap-2 px-6 py-3 text-xs font-bold uppercase tracking-widest"
+          >
+            <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
+            Archived visits
+          </Link>
+        </div>
       </section>
       <section className="grid gap-4 md:grid-cols-4 items-start">
         {[
@@ -772,6 +787,13 @@ export default function AdminVisitsPage() {
                                 [visit.id]: value,
                               }))
                             }
+                            escalationTargetId={escalationTargetById[visit.id] ?? ""}
+                            setEscalationTargetId={(value) =>
+                              setEscalationTargetById((prev) => ({
+                                ...prev,
+                                [visit.id]: value,
+                              }))
+                            }
                             selectedSlotId={selectedSlotById[visit.id] ?? ""}
                             setSelectedSlotId={(value) =>
                               setSelectedSlotById((prev) => ({
@@ -1197,6 +1219,13 @@ export default function AdminVisitsPage() {
                                         [visit.id]: value,
                                       }))
                                     }
+                                    escalationTargetId={escalationTargetById[visit.id] ?? ""}
+                                    setEscalationTargetId={(value) =>
+                                      setEscalationTargetById((prev) => ({
+                                        ...prev,
+                                        [visit.id]: value,
+                                      }))
+                                    }
                                     selectedSlotId={selectedSlotById[visit.id] ?? ""}
                                     setSelectedSlotId={(value) =>
                                       setSelectedSlotById((prev) => ({
@@ -1268,6 +1297,8 @@ function AdminRoutingControls({
   visit,
   selectedHostId,
   setSelectedHostId,
+  escalationTargetId,
+  setEscalationTargetId,
   selectedSlotId,
   setSelectedSlotId,
   selectedDate,
@@ -1285,6 +1316,8 @@ function AdminRoutingControls({
   visit: Visit;
   selectedHostId: string;
   setSelectedHostId: (value: string) => void;
+  escalationTargetId: string;
+  setEscalationTargetId: (value: string) => void;
   selectedSlotId: string;
   setSelectedSlotId: (value: string) => void;
   selectedDate: string;
@@ -1427,8 +1460,8 @@ function AdminRoutingControls({
               Target Manager
             </label>
             <select
-              value={selectedHostId}
-              onChange={(event) => setSelectedHostId(event.target.value)}
+              value={escalationTargetId}
+              onChange={(event) => setEscalationTargetId(event.target.value)}
               className="ui-input text-sm border-amber-500/20 focus:border-amber-500/50"
             >
               <option value="">Pick a manager...</option>
@@ -1450,7 +1483,7 @@ function AdminRoutingControls({
           <button
             type="button"
             onClick={onEscalate}
-            disabled={escalatePending || !selectedHostId}
+            disabled={escalatePending || !escalationTargetId}
             className="ui-btn w-full bg-amber-500 text-slate-950 hover:bg-amber-400 py-2.5 text-[11px] font-bold uppercase tracking-widest"
           >
             {escalatePending ? (

@@ -5,6 +5,7 @@ import { mapOfficeToDTO, CreateOfficeInput, OfficeDTO, UpdateOfficeInput } from 
 import { resolveScopedOfficeId } from '../../shared/auth/scope-resolver';
 import { logAudit } from '../../shared/services/audit.service';
 import { CacheKeys, CacheService, CACHE_TTL } from '../../infrastructure/cache/cache.service';
+import { AvailabilityService } from '../scheduling/availability.service';
 
 type OfficeActor = { id: number; roles?: string[]; office_id?: number };
 
@@ -64,8 +65,14 @@ export class OfficeService {
   }
 
   public async updateOffice(id: number, data: UpdateOfficeInput, actor?: OfficeActor): Promise<OfficeDTO> {
+    const zoneBefore = data.timezone === undefined ? undefined : ((await this.repository.findById(id)) as any)?.timezone ?? null;
     const office = await this.repository.update(id, data);
     if (!office) throw new AppError('Office not found', ErrorCodes.SYSTEM_NOT_FOUND, 404);
+    // A rule's "09:00" is read in the office's zone and its slots are stored as instants, so when the zone changes (or is first set) the future
+    // unbooked slots are written again in the new zone. Booked slots stay exactly as they are: nobody's appointment moves.
+    if (data.timezone !== undefined && zoneBefore !== (office as any).timezone) {
+      await new AvailabilityService().rebuildOfficeSlots(Number(id));
+    }
     await CacheService.delPattern('gms:offices:*');
     await CacheService.del(CacheKeys.officeById(Number(id)));
     await logAudit(actor?.id || null, 'OFFICE_UPDATE', 'Office', office.id, null, data);

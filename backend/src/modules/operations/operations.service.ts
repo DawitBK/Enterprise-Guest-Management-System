@@ -1,4 +1,5 @@
 import { appConfig } from "../../config/app.config";
+import { formatBusinessDateTime } from "../../shared/time/office-timezone";
 import { createHmac, randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
@@ -1004,7 +1005,7 @@ export class OperationsService {
       ...raw.visits.map((visit: any) => ({
         id: `visit-${visit.id}-${visit.updated_at.toISOString()}`,
         title: `Visit ${String(visit.status).toLowerCase()}`,
-        detail: `${visit.guest?.full_name ?? "Guest"} is scheduled for ${new Date(visit.scheduled_start).toLocaleString()}.`,
+        detail: `${visit.guest?.full_name ?? "Guest"} is scheduled for ${formatBusinessDateTime(visit.scheduled_start)}.`,
         occurred_at: visit.updated_at.toISOString(),
         tone:
           visit.status === VISIT_STATUS_DECLINED ||
@@ -1029,7 +1030,7 @@ export class OperationsService {
       ...raw.credentials.map((credential: any) => ({
         id: `credential-${credential.id}`,
         title: `Credential ${String(credential.status).toLowerCase()}`,
-        detail: `Provider: ${credential.provider}. Access window ends ${new Date(credential.valid_until).toLocaleString()}.`,
+        detail: `Provider: ${credential.provider}. Access window ends ${formatBusinessDateTime(credential.valid_until)}.`,
         occurred_at: credential.updated_at.toISOString(),
         tone:
           credential.status === CREDENTIAL_STATUS_ACTIVE
@@ -1162,6 +1163,7 @@ export class OperationsService {
             address: getVal(row, ["address", "Address", "Location"]) || "Not specified",
             city: getVal(row, ["city", "City"]) || "Example City",
             country: getVal(row, ["country", "Country"]) || "Exampleland",
+            timezone: appConfig.businessTimezone,
             latitude,
             longitude,
             active: true,
@@ -1418,6 +1420,7 @@ export class OperationsService {
                 address: "Auto-Provisioned",
                 city: "Example City",
                 country: "Exampleland",
+                timezone: appConfig.businessTimezone,
                 latitude: 40.7128,
                 longitude: -74.0060,
                 active: true,

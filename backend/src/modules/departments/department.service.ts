@@ -133,9 +133,20 @@ export class DepartmentService {
       );
     this.assertDepartmentInScope(actor, Number((existing as any).office_id));
 
+    // A department is not moved between offices: its services, hosts and visits are all filed under the office it was created in, and a move
+    // would leave them pointing at the old one. The edit form used to offer the change and the API used to drop it while answering 200
+    // ("Department updated", nothing changed); now it is refused with a reason. Naming the office it already has is fine.
+    if (data.office_id !== undefined && Number(data.office_id) !== Number((existing as any).office_id)) {
+      throw new AppError(
+        "A department cannot be moved to another office. Create it in the other office instead.",
+        ErrorCodes.INVALID_INPUT,
+        400,
+      );
+    }
+
     const effectiveOfficeId = this.resolveWriteOfficeId(
       actor,
-      data.office_id ?? (existing as any).office_id,
+      (existing as any).office_id,
     );
     const dept = await this.repository.update(id, {
       ...data,

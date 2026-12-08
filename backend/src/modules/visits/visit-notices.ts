@@ -1,6 +1,8 @@
-import { Host, User, Visit, VisitAssignment } from '../../infrastructure/database/models';
+import { literal, Op } from 'sequelize';
+import { Host, Notification, User, Visit, VisitAssignment } from '../../infrastructure/database/models';
 import { NotificationDomainService } from '../notifications/notification.service';
 import { logger } from '../../core/logger/logger';
+import { formatBusinessDateTime } from '../../shared/time/office-timezone';
 
 /**
  * In-app notices for the people a visit event concerns, other than the guest the booking events already told.
@@ -28,7 +30,7 @@ const nameOf = async (userId: unknown): Promise<string> => {
 };
 
 const reference = (visit: Visit) => String((visit as { reference_number?: string }).reference_number || visit.id);
-const startOf = (visit: Visit) => new Date(visit.scheduled_start as unknown as string).toLocaleString();
+const startOf = (visit: Visit) => formatBusinessDateTime(visit.scheduled_start);
 
 const safely = async (visitId: number, what: string, run: () => Promise<void>) => {
   try {
@@ -151,6 +153,43 @@ export async function noticeHostOfGuestAcceptance(visitId: number, actor: Actor)
       'Guest accepted the new time',
       `${guest} accepted ${startOf(visit)} for visit ${reference(visit)}. It is waiting for your approval again.`,
       'VISIT_GUEST_ACCEPTED', visitId,
+    );
+  });
+}
+
+/**
+ * The visit is complete (reception checked the guest out, the door recorded the exit, or staff closed it): the guest is told, with a way to rate it.
+ * Until now only the door-exit path told them, and in words about "a UniFi event"; every other way a visit completes told the guest nothing.
+ */
+export async function noticeGuestOfCompletion(visitId: number, actor: Actor) {
+  await safely(visitId, 'completion', async () => {
+    const visit = await Visit.findByPk(visitId);
+    // The event can arrive after the visit was reopened; only a visit that is complete now is announced.
+    if (!visit || String(visit.status) !== 'COMPLETED') return;
+    // COMPLETED is final, so a visit is announced once: an event delivered again (a retried outbox row) is not told a second time.
+    const already = await Notification.count({
+      where: { user_id: Number(visit.guest_id), type: 'VISIT_COMPLETED', [Op.and]: [literal(`metadata->>'visit_id' = '${Number(visitId)}'`)] },
+    });
+    if (already > 0) return;
+    await tell(
+      Number(visit.guest_id), actor,
+      'Your visit is complete',
+      `Thank you for visiting. Visit ${reference(visit)} (${startOf(visit)}) is complete. Open it to tell us how it went.`,
+      'VISIT_COMPLETED', visitId,
+    );
+  });
+}
+
+/** The visit was closed because the guest did not arrive: the guest is told, and where to book again. */
+export async function noticeGuestOfNoShow(visitId: number, actor: Actor) {
+  await safely(visitId, 'no-show', async () => {
+    const visit = await Visit.findByPk(visitId);
+    if (!visit || String(visit.status) !== 'NO_SHOW') return;
+    await tell(
+      Number(visit.guest_id), actor,
+      'Visit closed: you did not arrive',
+      `Visit ${reference(visit)} (${startOf(visit)}) was closed because you did not arrive. Please book a new visit if you still need to come.`,
+      'VISIT_NO_SHOW', visitId,
     );
   });
 }

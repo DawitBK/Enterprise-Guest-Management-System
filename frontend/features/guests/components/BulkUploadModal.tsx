@@ -3,9 +3,20 @@
 import { useState, useRef } from "react";
 import { Upload, X, FileText, Loader2, CheckCircle2, AlertCircle, Download } from "lucide-react";
 import { adminApi } from "@features/admin/api";
+import { catalogApi } from "@features/catalog/api";
 import { toast } from "sonner";
 import { clsx } from "clsx";
 import { PasswordConfirmModal } from "@shared/components/ui/PasswordConfirmModal";
+
+interface ImportResult {
+  success: boolean;
+  email: string;
+  row?: number;
+  action?: "created" | "updated" | "unchanged";
+  changes?: string[];
+  notes?: string[];
+  error?: string;
+}
 
 interface BulkUploadModalProps {
   isOpen: boolean;
@@ -22,12 +33,22 @@ interface BulkUploadModalProps {
 export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalProps) {
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [results, setResults] = useState<{ success: boolean; email: string; error?: string }[] | null>(null);
+  const [results, setResults] = useState<ImportResult[] | null>(null);
+  // The server refuses a file with any problem as a whole and lists every row to fix; nothing was imported when this is set.
+  const [refusal, setRefusal] = useState<{ message: string; rows: { row: number; email: string; message: string }[] } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isDragging, setIsDragging] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<{ type: 'download' | 'upload' } | null>(null);
+
+  // Closing clears the last file and its outcome, so reopening the dialog starts clean.
+  const close = () => {
+    setFile(null);
+    setResults(null);
+    setRefusal(null);
+    onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -47,6 +68,7 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
     if (droppedFile) {
       setFile(droppedFile);
       setResults(null);
+      setRefusal(null);
     }
   };
 
@@ -55,6 +77,7 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
     if (selectedFile) {
       setFile(selectedFile);
       setResults(null);
+      setRefusal(null);
     }
   };
 
@@ -82,16 +105,16 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
         throw new Error("The file appears to be empty.");
       }
 
-      // Smart mapping to handle headerless or inconsistently labeled files
+      // Each column is read from its own heading and nothing is guessed from another cell: a name worked out from "any cell with two words"
+      // could be an office or a company, and a role defaulted to "host" made a bookable host out of a blank cell. A new person's blank name
+      // becomes the first part of the e-mail address on the server; a blank role is refused there for a new person.
       const mappedRows = json.map((row: any) => {
         const values = Object.values(row).map(v => String(v).trim());
         const email = row["Email Address"] || row.email || values.find(v => v.includes('@'));
-        const fullName = row["Full Name"] || row.full_name || row.name || values.find(v => v.split(' ').length >= 2 && !v.includes('@')) || email?.split('@')[0];
-        
         return {
-          full_name: fullName,
+          full_name: row["Full Name"] || row.full_name || row.name,
           email: email,
-          roles: row["Roles (comma separated)"] || row.roles || 'host',
+          roles: row["Roles (comma separated)"] || row.roles,
           office_name: row["Office Name"] || row.office_name,
           department_name: row["Department Name"] || row.department_name,
           services: row["Services (comma separated)"] || row.services,
@@ -104,18 +127,25 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
         throw new Error("Invalid file format. 'Email Address' column is required.");
       }
 
-      const importResults = await adminApi.bulkImport(mappedRows);
+      const importResults: ImportResult[] = await adminApi.bulkImport(mappedRows);
+      setRefusal(null);
       setResults(importResults);
-      
-      const successCount = importResults.filter((r: any) => r.success).length;
-      if (successCount > 0) {
-        toast.success(`Successfully imported ${successCount} users.`);
+
+      const created = importResults.filter((r) => r.action === "created").length;
+      const updated = importResults.filter((r) => r.action === "updated").length;
+      if (importResults.length > 0) {
+        toast.success(`Imported ${importResults.length} ${importResults.length === 1 ? "person" : "people"}: ${created} created, ${updated} updated.`);
         onSuccess?.();
-      } else {
-        toast.error("Bulk import failed for all rows.");
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to process bulk upload.");
+      // The API answers a file with problems as one refusal listing every row (error.details.rows); show that list instead of a toast.
+      const apiError = err?.response?.data?.error;
+      const rows = apiError?.details?.rows;
+      if (Array.isArray(rows) && rows.length > 0) {
+        setRefusal({ message: apiError.message, rows });
+      } else {
+        toast.error(apiError?.message || err?.message || "Failed to process bulk upload.");
+      }
     } finally {
       setIsUploading(false);
     }
@@ -128,33 +158,75 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
 
   const executeDownload = async () => {
     const XLSX = await import("xlsx");
-    const templateData = Array.from({ length: 50 }, (_, i) => {
-      const idx = i + 1;
-      const fNames = ["Abebe", "Sara", "Daniel", "Helen", "Kebede", "Marta", "Samuel", "Elias", "Tigist", "Yonas"];
-      const lNames = ["Solomon", "Kassa", "Bayer", "Tekle", "Girma", "Haile", "Bekele", "Tadesse", "Zewde", "Mulugeta"];
-      const roles = ["host", "reception", "guest", "admin", "super_host", "super_reception"];
-      
-      const role = idx % 7 === 0 ? "host,reception" : idx % 13 === 0 ? "admin,host" : roles[i % roles.length];
-      const name = `${fNames[i % 10]} ${lNames[(i + 3) % 10]}`;
-      
-      return {
-        "Full Name": name,
-        "Email Address": `${name.replace(" ", ".").toLowerCase()}.${idx}@gms.local`,
-        "Roles (comma separated)": role,
-        "Office Name": "Example City HQ",
-        "Department Name": role.includes("host") ? "Export Logistics" : "",
-        "Services (comma separated)": role.includes("host") ? "Logistics Planning, Green Coffee Inspection" : "",
-        "Company (Guests Only)": role.includes("guest") ? "Example Corp Partners" : "",
-        "ID Number (Guests Only)": role.includes("guest") ? `ID-${1000 + idx}` : ""
-      };
+
+    // The import only refers to offices, departments and services that already exist, so the template carries the real ones: the person
+    // filling it in copies names from the REFERENCE sheet, and the sample rows use a real office, department and service.
+    let offices: Awaited<ReturnType<typeof catalogApi.listOffices>>;
+    let departments: Awaited<ReturnType<typeof catalogApi.listDepartments>>;
+    let services: Awaited<ReturnType<typeof catalogApi.listServices>>;
+    try {
+      [offices, departments, services] = await Promise.all([
+        catalogApi.listOffices(),
+        catalogApi.listDepartments(),
+        catalogApi.listServices(),
+      ]);
+    } catch {
+      toast.error("Could not load the offices, departments and services for the template. Try again.");
+      return;
+    }
+
+    const reference: { "Office Name": string; "Department Name": string; "Service Name": string }[] = [];
+    for (const office of offices) {
+      const officeDepartments = departments.filter((d) => Number(d.office_id) === Number(office.id));
+      if (officeDepartments.length === 0) {
+        reference.push({ "Office Name": office.name, "Department Name": "", "Service Name": "" });
+        continue;
+      }
+      for (const department of officeDepartments) {
+        const departmentServices = services.filter(
+          (s) => Number(s.office_id) === Number(office.id) && Number(s.department_id) === Number(department.id),
+        );
+        if (departmentServices.length === 0) {
+          reference.push({ "Office Name": office.name, "Department Name": department.name, "Service Name": "" });
+        }
+        for (const service of departmentServices) {
+          reference.push({ "Office Name": office.name, "Department Name": department.name, "Service Name": service.name });
+        }
+      }
+    }
+    const example = reference.find((r) => r["Department Name"] && r["Service Name"]) ?? reference.find((r) => r["Department Name"]) ?? reference[0];
+    const exOffice = example?.["Office Name"] ?? "";
+    const exDepartment = example?.["Department Name"] ?? "";
+    const exService = example?.["Service Name"] ?? "";
+
+    const sample = (name: string, key: string, roles: string, extra: Record<string, string> = {}) => ({
+      "Full Name": name,
+      "Email Address": `sample.${key}@example.invalid`,
+      "Roles (comma separated)": roles,
+      "Office Name": exOffice,
+      "Department Name": "",
+      "Services (comma separated)": "",
+      "Company (Guests Only)": "",
+      "ID Number (Guests Only)": "",
+      ...extra,
     });
+    const templateData = [
+      sample("Sample Host", "host", "host", { "Department Name": exDepartment, "Services (comma separated)": exService }),
+      sample("Sample Receptionist", "reception", "reception"),
+      sample("Sample Administrator", "admin", "admin"),
+      sample("Sample Host Receptionist", "both", "host,reception", { "Department Name": exDepartment }),
+      sample("Sample Guest", "guest", "guest", { "Office Name": "", "Company (Guests Only)": "Sample Company", "ID Number (Guests Only)": "ID-0001" }),
+    ];
 
     const instructions = [
-      { "Section": "ROLE LIST", "Details": "guest, host, reception, admin, super_host, super_reception, super_admin" },
+      { "Section": "SAMPLE ROWS", "Details": "The five rows in 'User Data' are examples. Delete them (or replace them) before you upload, or they will be created as people." },
+      { "Section": "ALL OR NOTHING", "Details": "If any row has a problem the whole file is refused and nothing is imported. The screen then lists every row to fix, so you correct them all and upload again." },
+      { "Section": "ROLE LIST", "Details": "guest, host, reception, admin, super_host, super_reception, super_admin. A new person needs at least one." },
       { "Section": "MULTI-ROLE", "Details": "You can combine roles using commas (e.g., 'host,reception')" },
-      { "Section": "OFFICE NAME", "Details": "Mandatory. Must match an existing office name (e.g., 'Example City HQ')" },
-      { "Section": "DEPT NAME", "Details": "Mandatory for 'host' roles. Must match a department name." },
-      { "Section": "SERVICES", "Details": "Optional. Comma-separated list of services to assign to the host." },
+      { "Section": "OFFICE NAME", "Details": "Must match an existing, active office (see REFERENCE; capital letters and extra spaces do not matter, spelling does). An import never creates an office. Needed for admin, reception and host roles. An office administrator's blank office means their own office, and they can import only into it. A guest needs none." },
+      { "Section": "DEPT NAME", "Details": "Needed for hosts. Must match a department of that office (see REFERENCE). Never created." },
+      { "Section": "SERVICES", "Details": "Optional, hosts only. Comma-separated. Each must be a service of the host's department (see REFERENCE). Never created; they are added to what the host already offers." },
+      { "Section": "PEOPLE WHO EXIST", "Details": "A person who already has an account is updated, not duplicated. Blank cells leave their name, office and roles as they are; a filled roles cell replaces their roles (and signs them out so the new roles apply). Deactivated or deleted accounts are refused: restore them under Users first." },
       { "Section": "PASSWORD", "Details": "Not set by import. Imported accounts get an unusable random password — the person signs in via SSO, or uses 'Forgot password' to set one from their email." },
     ];
 
@@ -165,8 +237,11 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
     ];
     XLSX.utils.book_append_sheet(wb, wsData, "User Data");
     const wsInfo = XLSX.utils.json_to_sheet(instructions);
-    wsInfo["!cols"] = [{ wch: 15 }, { wch: 80 }];
+    wsInfo["!cols"] = [{ wch: 18 }, { wch: 110 }];
     XLSX.utils.book_append_sheet(wb, wsInfo, "GUIDELINES");
+    const wsReference = XLSX.utils.json_to_sheet(reference.length ? reference : [{ "Office Name": "", "Department Name": "", "Service Name": "" }]);
+    wsReference["!cols"] = [{ wch: 30 }, { wch: 30 }, { wch: 36 }];
+    XLSX.utils.book_append_sheet(wb, wsReference, "REFERENCE");
     
     const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
@@ -195,7 +270,7 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
         title={pendingAction?.type === 'upload' ? "Confirm Bulk Import" : "Confirm Template Export"}
         description={
           pendingAction?.type === 'upload' 
-            ? "You are about to perform a bulk user import. This will create multiple staff accounts in the system."
+            ? "You are about to import people from a file. Accounts are created or updated only if every row is valid; if any row has a problem nothing is imported."
             : "You are about to export a user provisioning template. Please confirm your identity."
         }
         actionLabel={pendingAction?.type === 'upload' ? "Start Import" : "Export Data"}
@@ -204,7 +279,7 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
       <div className="relative w-full max-w-2xl rounded-3xl-enterprise border border-surface-border bg-surface-card p-8 shadow-2xl shadow-black/40">
         <button
           type="button"
-          onClick={onClose}
+          onClick={close}
           className="absolute right-6 top-6 rounded-full p-2 text-content-dimmed hover:bg-surface-overlay hover:text-content-base transition-colors"
         >
           <X className="h-5 w-5" />
@@ -222,7 +297,42 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
           </div>
         </div>
 
-        {!results ? (
+        {refusal ? (
+          <div className="space-y-6">
+            <div className="rounded-2xl-enterprise border border-rose-500/30 bg-rose-500/5 p-4 text-sm text-rose-100">
+              <p className="font-bold">Nothing was imported.</p>
+              <p className="mt-1 text-rose-200/80">
+                {refusal.rows.length} {refusal.rows.length === 1 ? "problem" : "problems"} in your file. Correct them and upload it again; the import never creates an office, department or service, so names must match the REFERENCE sheet of the template.
+              </p>
+            </div>
+            <div className="max-h-[320px] overflow-y-auto pr-2 ui-scrollbar space-y-2" data-testid="bulk-import-problems">
+              {refusal.rows.map((r, idx) => (
+                <div key={idx} className="rounded-2xl-enterprise border border-rose-500/20 bg-rose-500/5 p-3 text-sm">
+                  <p className="font-semibold text-rose-100">
+                    Row {r.row}
+                    {r.email ? <span className="ml-2 font-normal text-rose-200/80">{r.email}</span> : null}
+                  </p>
+                  <p className="mt-1 text-rose-200/90">{r.message}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button type="button" onClick={close} className="ui-btn ui-btn-secondary flex-1 py-3.5">
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRefusal(null);
+                  setFile(null);
+                }}
+                className="flex-1 rounded-2xl-enterprise bg-brand-primary py-4 font-bold text-white shadow-lg shadow-brand-primary/20 hover:bg-brand-primary/80 transition-all"
+              >
+                Choose a corrected file
+              </button>
+            </div>
+          </div>
+        ) : !results ? (
           <div className="space-y-6">
             <div
               onClick={() => fileInputRef.current?.click()}
@@ -277,7 +387,7 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
             <div className="flex gap-3 pt-4">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 className="ui-btn ui-btn-secondary flex-1 py-3.5"
               >
                 Cancel
@@ -316,8 +426,18 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
                     ) : (
                       <AlertCircle className="h-4 w-4 text-rose-400" />
                     )}
-                    <span className="truncate font-medium">{r.email}</span>
+                    <div className="min-w-0">
+                      <span className="block truncate font-medium">{r.email}</span>
+                      {r.notes && r.notes.length > 0 && (
+                        <span className="block truncate text-[11px] text-emerald-200/70">{r.notes.join(" ")}</span>
+                      )}
+                    </div>
                   </div>
+                  {r.success && r.action && (
+                    <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-bold whitespace-nowrap">
+                      {r.action === "updated" && r.changes && r.changes.length > 0 ? `updated: ${r.changes.join(", ")}` : r.action}
+                    </span>
+                  )}
                   {!r.success && (
                     <span className="text-[10px] uppercase tracking-widest text-rose-400 font-bold whitespace-nowrap">
                       {r.error || "Failed"}
@@ -330,7 +450,7 @@ export function BulkUploadModal({ isOpen, onClose, onSuccess }: BulkUploadModalP
             <div className="pt-4">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 className="flex-1 rounded-2xl-enterprise border border-surface-border bg-surface-background py-4 font-semibold text-content-base hover:bg-surface-overlay transition-colors w-full"
               >
                 Done

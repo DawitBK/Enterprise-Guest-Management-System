@@ -45,6 +45,8 @@ export const visitsApi = {
     expiringSoon?: string;
     sort_by?: string;
     sort_order?: string;
+    /** Administrators only: "true" lists the archived visits instead of the live ones. */
+    archived?: string;
   }): Promise<PaginatedResponse<Visit>> {
     const response = await apiClient.get("/visits", {
       params: {
@@ -65,6 +67,7 @@ export const visitsApi = {
         expiringSoon: params.expiringSoon,
         sort_by: params.sort_by,
         sort_order: params.sort_order,
+        archived: params.archived,
       },
     });
 

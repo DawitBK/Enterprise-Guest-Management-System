@@ -5,6 +5,9 @@ import { resolveCredentialQrPngBuffer } from '../../shared/services/credential-q
 import { ApprovalService } from '../approvals/approval.service';
 import { CredentialService } from '../credentials/credential.service';
 import { APPROVABLE_VISIT_STATUSES } from './visit-statuses';
+import { AppError } from '../../core/errors/AppError';
+import { ErrorCodes } from '../../core/errors/errorCodes';
+import { isAdminRole } from '../../shared/auth/roles';
 import {
   visitService as defaultVisitService,
   approvalService as defaultApprovalService,
@@ -79,9 +82,17 @@ export class VisitController {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 20;
 
+    // `archived=true` lists the archived visits (the ones an administrator archived: soft-deleted rows), so one can be found and restored. Nobody else
+    // may see them: a guest or host asking is refused rather than quietly given the live list.
+    const archivedOnly = req.query.archived === 'true';
+    if (archivedOnly && !(req.userRoles ?? []).some(isAdminRole)) {
+      throw new AppError('Only an administrator can list archived visits', ErrorCodes.AUTH_FORBIDDEN, 403);
+    }
+
     // Optional query mappings e.g. req.query.status
+    const { archived: _archived, ...queryWithoutArchived } = req.query as Record<string, unknown>;
     const baseFilter = {
-      ...req.query,
+      ...queryWithoutArchived,
       status: req.query.status,
       q: req.query.q,
     };
@@ -94,6 +105,9 @@ export class VisitController {
       },
       baseFilter
     );
+
+    // Marked after the scope is built, so an office administrator's archived list is still limited to their own office.
+    if (archivedOnly) (filter as Record<string, unknown>).__archivedOnly = true;
 
     const { data, total, stats } = await this.service.listVisits(filter, page, limit);
     sendPaginated(res, data, {

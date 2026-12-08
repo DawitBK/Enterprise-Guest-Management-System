@@ -9,6 +9,7 @@ import {
   Visit,
 } from "../../infrastructure/database/models";
 import { NON_OCCUPYING_VISIT_STATUSES } from "../visits/visit-statuses";
+import { effectiveOfficeTimezone } from "../../shared/time/office-timezone";
 
 export class AvailabilityRepository {
   public async findServiceById(serviceId: number) {
@@ -80,6 +81,10 @@ export class AvailabilityRepository {
     return RecurringAvailability.findByPk(ruleId);
   }
 
+  public async findRulesByOffice(officeId: number) {
+    return RecurringAvailability.findAll({ where: { office_id: officeId } });
+  }
+
   public async deleteFutureUnbookedSlotsForRule(ruleId: number) {
     return TimeSlot.destroy({
       where: {
@@ -104,7 +109,7 @@ export class AvailabilityRepository {
 
   public async findOfficeTimezone(officeId: number) {
     const office = await Office.findByPk(officeId, { attributes: ["timezone"] });
-    return (office as any)?.timezone || "UTC";
+    return effectiveOfficeTimezone((office as any)?.timezone);
   }
 
   public async findSlotByHostWindow(hostId: number, startTime: Date, endTime: Date) {

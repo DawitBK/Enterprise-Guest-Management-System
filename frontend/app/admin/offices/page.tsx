@@ -26,6 +26,7 @@ import {
 } from "@features/management/hooks";
 import type { ManagedOffice, OfficePayload } from "@features/management/types";
 import { DEFAULT_PAGE_SIZE } from "@shared/lib/pagination";
+import { GMS_TIMEZONE } from "@shared/lib/datetime";
 import { Field } from "@shared/components/ui/Field";
 import { RoleGate } from "@shared/components/RoleGate";
 import { BulkUploadOrgModal } from "@features/management/components/BulkUploadOrgModal";
@@ -34,13 +35,13 @@ import { useResetOnChange } from '@shared/hooks/useResetOnChange';
 
 import { GMS_LIMITS } from '../../../shared/lib/limits';
 /** The zones the dropdown offers; a stored value outside this list is added to the dropdown so the form never shows a zone it does not hold. */
-const KNOWN_TIMEZONES = ["UTC", "Africa/Nairobi", "UTC"];
+const KNOWN_TIMEZONES = ["Etc/GMT-3", "Africa/Nairobi", "UTC"];
 const emptyForm: OfficePayload = {
   name: "",
   address: "",
   city: "",
   country: "",
-  timezone: "UTC",
+  timezone: GMS_TIMEZONE,
   latitude: undefined,
   longitude: undefined,
 };
@@ -302,9 +303,7 @@ function AdminOfficesContent() {
                           </span>
                           <span className="inline-flex items-center gap-2">
                             <Globe2 className="h-4 w-4" />
-                            {office.timezone || (
-                              <span className="text-amber-300">Timezone not set: slot times use UTC. Edit to choose one.</span>
-                            )}
+                            {office.timezone || GMS_TIMEZONE}
                           </span>
                         </div>
                       </div>
@@ -437,8 +436,8 @@ function AdminOfficesContent() {
               className="ui-input"
               required
             >
-              {!form.timezone && <option value="">Choose a timezone (not set: slot times use UTC)</option>}
-              <option value="UTC">East Africa Time (EAT), Example City</option>
+              {!form.timezone && <option value="">Choose a timezone</option>}
+              <option value="Etc/GMT-3">East Africa Time (EAT), Example City</option>
               <option value="Africa/Nairobi">East Africa Time (EAT), Nairobi</option>
               <option value="UTC">UTC</option>
               {form.timezone && !KNOWN_TIMEZONES.includes(form.timezone) && <option value={form.timezone}>{form.timezone}</option>}

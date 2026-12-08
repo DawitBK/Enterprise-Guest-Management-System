@@ -11,7 +11,7 @@ jest.mock("../core/db/transaction", () => ({
 }));
 jest.mock("../modules/auth/sso-roles-client", () => ({ setSsoGrantedRoles: async () => [], getSsoGrantedRoles: async () => [], getSsoEffectiveRoles: async () => null }));
 
-import { Department, Office, User } from "../infrastructure/database/models";
+import { Department, Host, Office, Service, User } from "../infrastructure/database/models";
 import { UserService } from "../modules/users/user.service";
 import { AuthService } from "../modules/auth/auth.service";
 import { licenseStore, type LicenseSnapshot } from "../modules/license/license.store";
@@ -151,8 +151,8 @@ describe("seat limit wiring: UserService", () => {
 
   it("bulkImport refuses a NEW account at the limit, with the licence error itself (not a generic 500)", async () => {
     licenceWithNoSeatLeft();
-    jest.spyOn(Office, "findOrCreate").mockResolvedValue([{ id: 1 }, true] as never);
-    jest.spyOn(Department, "findOrCreate").mockResolvedValue([{ id: 2 }, true] as never);
+    // The import plans from what exists (the transaction here is a stand-in), so the lookups answer "nothing exists yet".
+    for (const model of [Office, Department, Service, User, Host]) jest.spyOn(model as any, "findAll").mockResolvedValue([] as never);
     const { service, createUser } = userServiceWith();
     await expect(service.bulkImport(admin, [{ email: "bulk@examplecorp.com", roles: "guest" }])).rejects.toMatchObject({
       statusCode: 403,

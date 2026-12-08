@@ -65,6 +65,13 @@ export function clientHttpError(err: any): { status: number; code: string; messa
   return { status: raw, code: 'INVALID_INPUT', message: 'The request could not be processed.' };
 }
 
+/** Plain-words answers for the unique indexes a person can actually hit from a screen. */
+const DUPLICATE_BY_INDEX: Record<string, string> = {
+  departments_office_name_unique_idx: 'A department with this name already exists in this office.',
+  services_dept_name_unique_idx: 'A service with this name already exists in this department.',
+  offices_name_unique_idx: 'An office with this name already exists.',
+};
+
 export const errorHandler = (
   err: any,
   req: Request,
@@ -88,11 +95,16 @@ export const errorHandler = (
 
   // 2. Handle Sequelize Unique Constraint Errors (Hardened Database Protection)
   if (err.name === 'SequelizeUniqueConstraintError') {
-    const field = err.errors?.[0]?.path || 'entity';
+    // A unique index over several columns (department name per office, service name per department) reports its FIRST column, which is the
+    // scoping id: the screen said "Office id already exists and must be unique." for a repeated department NAME. Say what is repeated.
+    const constraint = String(err.parent?.constraint ?? err.original?.constraint ?? '');
+    const columns = Object.keys(err.fields ?? {});
+    const field = (columns.length > 1 ? columns.find((c) => !c.endsWith('_id')) : undefined) || err.errors?.[0]?.path || 'entity';
     const humanField = field.replace(/_/g, ' ').replace(/^./, (c: string) => c.toUpperCase());
-    return sendError(res, `${humanField} already exists and must be unique.`, 409, "DUPLICATE_ENTRY", {
+    const message = DUPLICATE_BY_INDEX[constraint] ?? `${humanField} already exists and must be unique.`;
+    return sendError(res, message, 409, "DUPLICATE_ENTRY", {
       field: field,
-      value: err.errors?.[0]?.value
+      value: err.fields?.[field] ?? err.errors?.[0]?.value
     });
   }
 

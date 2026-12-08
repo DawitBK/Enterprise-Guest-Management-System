@@ -205,6 +205,8 @@ export class NotificationDomainService {
     const map: Record<string, string> = {
       VISIT_APPROVED: "/dashboard/visits",
       VISIT_DECLINED: "/dashboard/visits",
+      VISIT_COMPLETED: "/dashboard/visits",
+      VISIT_NO_SHOW: "/dashboard/book",
       VISIT_ESCALATED: "/reception/visits",
       SLA_ESCALATED: "/reception/visits",
       CHECKIN_PERFORMED: "/reception/checkin",

@@ -80,6 +80,8 @@ export class ServiceRepository {
     }
 
     return await Service.findAndCountAll({
+      // distinct: the includes below are collections, so without it the total counts joined rows (a service has several hosts and is counted that many times; page counts came out too high).
+      distinct: true,
       where,
       paranoid: !includeArchived,
       include: STANDARD_INCLUDES,
@@ -107,6 +109,8 @@ export class ServiceRepository {
     }
 
     return await Service.findAndCountAll({
+      // distinct: the includes below are collections, so without it the total counts joined rows (a service has several hosts and is counted that many times; page counts came out too high).
+      distinct: true,
       where,
       paranoid: !includeArchived,
       include: STANDARD_INCLUDES,

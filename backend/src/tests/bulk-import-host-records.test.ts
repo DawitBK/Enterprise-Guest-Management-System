@@ -68,14 +68,14 @@ describe('bulk import: who gets a host record', () => {
     expect(await hostRowsFor('reception')).toEqual({ hosts: 0, profiles: 0 });
   });
 
-  it('answers a refusal as a 403 that names the row, not as a 500 "Internal Error", and rolls the whole file back', async () => {
+  it('answers a refusal as a 403 that names the row (as it appears in the spreadsheet), not as a 500 "Internal Error", and rolls the whole file back', async () => {
     const attempt = new UserService().bulkImport({ id: 0, roles: ['admin'], office_id: officeId }, [
       { full_name: 'Bulk Fine', email: email('rolledback'), roles: 'host', office_name: `${TAG} office`, department_name: `${TAG} department` },
       { full_name: 'Bulk Grab', email: email('grab'), roles: 'super_admin', office_name: `${TAG} office` },
     ]);
     await expect(attempt).rejects.toMatchObject({
       statusCode: 403,
-      message: expect.stringContaining(`Bulk import failed at ${email('grab')}: Only a super_admin can grant platform-wide super roles.`),
+      message: expect.stringContaining(`Row 3 (${email('grab')}): Only a super_admin can grant platform-wide super roles.`),
     });
     const [rows]: any = await sequelize.query(`SELECT count(*)::int AS n FROM users WHERE email IN (:a, :b)`, { replacements: { a: email('rolledback'), b: email('grab') } });
     expect(rows[0].n).toBe(0); // the valid first row did not survive the refused second one

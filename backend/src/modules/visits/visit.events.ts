@@ -3,7 +3,10 @@ import { EventTypes } from '../../infrastructure/events/eventTypes';
 import { logger } from '../../core/logger/logger';
 import { NotificationDomainService } from '../notifications/notification.service';
 import { VisitRepository } from './visit.repository';
+import { formatBusinessDateTime } from '../../shared/time/office-timezone';
 import {
+  noticeGuestOfCompletion,
+  noticeGuestOfNoShow,
   noticeHostOfArrival,
   noticeHostOfCancellation,
   noticeHostOfGuestAcceptance,
@@ -30,7 +33,7 @@ EventBus.subscribe(EventTypes.VISIT_CREATED, async (payload) => {
       await notificationService.createNotification(
         Number(visit.guest_id),
         'Visit Scheduled',
-        `Your visit #${visit.reference_number || visit.id} has been scheduled for ${new Date(visit.scheduled_start).toLocaleString()}.`,
+        `Your visit #${visit.reference_number || visit.id} has been scheduled for ${formatBusinessDateTime(visit.scheduled_start)}.`,
         'VISIT_CREATED',
         { visit_id: visit.id }
       );
@@ -114,4 +117,15 @@ EventBus.subscribe(EventTypes.VISIT_GUEST_DECISION, async (payload) => {
 EventBus.subscribe(EventTypes.VISIT_CHECKED_IN, async (payload) => {
   const { visitId, actor } = eventVisit(payload);
   await noticeHostOfArrival(visitId, actor);
+});
+
+// The guest is told when their visit is complete or was closed as a no-show, however that happened (check-out, door exit, staff, the sweeper).
+EventBus.subscribe(EventTypes.VISIT_COMPLETED, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeGuestOfCompletion(visitId, actor);
+});
+
+EventBus.subscribe(EventTypes.VISIT_NO_SHOW, async (payload) => {
+  const { visitId, actor } = eventVisit(payload);
+  await noticeGuestOfNoShow(visitId, actor);
 });

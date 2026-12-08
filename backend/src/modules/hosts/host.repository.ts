@@ -75,6 +75,8 @@ export class HostRepository {
       : [[resolveSortColumn(Host, sortBy, 'id'), safeOrder]];
 
     return Host.findAndCountAll({
+      // distinct: the includes below are collections, so without it the total counts joined rows (a host has several roles and is counted that many times; page counts came out too high).
+      distinct: true,
       where: whereClause,
       limit,
       offset,

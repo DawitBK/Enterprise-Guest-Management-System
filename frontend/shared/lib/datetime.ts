@@ -16,7 +16,9 @@
  *  beyond what formatDateTime/formatDate/formatTime below provide — spread
  *  `{ timeZone: GMS_TIMEZONE }` into the options object rather than
  *  reinventing a formatter without it. */
-export const GMS_TIMEZONE = process.env.NEXT_PUBLIC_TIMEZONE || "UTC";
+// Read from NEXT_PUBLIC_BUSINESS_TIMEZONE (baked at build time, so it is the same value as the backend's BUSINESS_TIMEZONE, which an office with no
+// zone of its own is read in); the fallback is the platform's own zone, the same default the backend uses.
+export const GMS_TIMEZONE = process.env.NEXT_PUBLIC_BUSINESS_TIMEZONE?.trim() || "Etc/GMT-3";
 
 function toDateOrNull(value: string | number | Date | null | undefined): Date | null {
   if (value === null || value === undefined) return null;

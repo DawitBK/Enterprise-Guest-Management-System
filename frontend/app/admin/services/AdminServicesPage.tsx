@@ -148,7 +148,9 @@ function AdminServicesContent() {
       office_id: Number(service.office_id),
       department_id: Number(service.department_id),
       duration_minutes: Number(service.duration_minutes),
-      host_ids: service.hosts?.map((h: any) => h.id) || [],
+      // Numbers, like the checkboxes compare them: host ids are bigint columns and arrive as strings, and a string never equals a number, so
+      // every host already assigned to the service showed as un-ticked in the edit form (and could not be un-ticked to remove it).
+      host_ids: service.hosts?.map((h: any) => Number(h.id)) || [],
     });
   };
 
@@ -194,9 +196,12 @@ function AdminServicesContent() {
       }
       resetForm();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to save service.");
+      // The API puts the reason at error.message (a repeated name, a name that is too short...); the old read of data.message was always empty.
+      toast.error(err?.response?.data?.error?.message || err?.response?.data?.message || "Failed to save service.");
     }
   };
+
+  const reasonOf = (err: any, fallback: string) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
   return (
     <div className="space-y-8">
       <section className="ui-hero">
@@ -459,7 +464,10 @@ function AdminServicesContent() {
                               <button 
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  restoreMutation.mutate(s.id);
+                                  restoreMutation.mutate(s.id, {
+                                    onSuccess: () => toast.success("Service restored."),
+                                    onError: (err: any) => toast.error(reasonOf(err, "Unable to restore the service.")),
+                                  });
                                 }} 
                                 className="ui-btn ui-btn-primary px-4 py-2 text-xs"
                               >
@@ -469,7 +477,10 @@ function AdminServicesContent() {
                               <button 
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  deleteMutation.mutate(s.id);
+                                  deleteMutation.mutate(s.id, {
+                                    onSuccess: () => toast.success("Service archived."),
+                                    onError: (err: any) => toast.error(reasonOf(err, "Unable to archive the service.")),
+                                  });
                                 }} 
                                 className="ui-btn ui-btn-danger px-4 py-2 text-xs"
                               >

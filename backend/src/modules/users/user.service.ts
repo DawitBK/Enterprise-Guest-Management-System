@@ -19,11 +19,7 @@ import {
   validateRoleScopeCombination,
 } from "../../shared/auth/roles";
 import {
-  Office,
-  Department,
   Service,
-  Host,
-  HostProfile,
   ServiceHost,
 } from "../../infrastructure/database/models";
 import { hashUnusablePassword } from "../../shared/auth/provisioning";
@@ -31,6 +27,7 @@ import { assertSeatAvailable } from "../license/license.seats";
 import { revokeUserSessions } from "../../shared/services/session-revocation.service";
 import { setSsoGrantedRoles } from "../auth/sso-roles-client";
 import { logAudit } from "../../shared/services/audit.service";
+import { bulkImportRefusal, planBulkImport } from "./user.bulk-import";
 
 type UserActor = { id: number; roles?: string[]; office_id?: number };
 
@@ -1000,209 +997,204 @@ export class UserService {
   }
 
   /**
-   * Performs a batch import of multiple users with auto-resolution of organizational units.
+   * Imports people from a spreadsheet: strict, all-or-nothing, and it never creates structure.
+   *
+   * 1. Plan (user.bulk-import.ts): every row is checked against the offices, departments and services that already exist and against the same
+   *    role and office-scope rules the single-user screens apply. Any problem, on any row, refuses the whole file with every problem listed
+   *    (details.rows) and nothing written.
+   * 2. Apply, in one transaction: create or update each person, set roles, the guest profile or the host record, and link the host's services.
+   *    For an existing person whose roles change, SSO (the role system of record) is written first, as setUserRoles does, and the person's
+   *    sessions are revoked after the commit; if anything fails, the SSO changes already made are put back.
    */
   public async bulkImport(actor: UserActor, rows: any[]) {
-    return await withTransaction(async (transaction) => {
-      const results = [];
-      for (const row of rows) {
-        try {
-          const email = String(row.email || "")
-            .trim()
-            .toLowerCase();
-          const fullName = String(row.full_name || "").trim();
-          const rolesStr = String(row.roles || "host").trim();
-          const officeName = String(row.office_name || "").trim();
-          const deptName = String(row.department_name || "").trim();
-          const servicesStr = String(row.services || "").trim();
+    if (!canManageUsers(actor.roles ?? [])) {
+      throw new AppError(
+        "You do not have permission to import users",
+        ErrorCodes.AUTH_FORBIDDEN,
+        403,
+      );
+    }
+    const scopedOfficeId = this.getActorManagedOfficeId(actor);
 
-          if (!email) {
-            throw new Error(`Missing email for row`);
+    const ssoWritten: Array<{ email: string; previous: string[] }> = [];
+    const rolesChangedFor: number[] = [];
+    let results: Array<Record<string, unknown>>;
+    try {
+      results = await withTransaction(async (transaction) => {
+        const { items, problems } = await planBulkImport({
+          rows,
+          scopedOfficeId,
+          assertRoles: (roles) => assertActorMayAssignRoles(actor, roles),
+          transaction,
+        });
+        if (problems.length > 0) {
+          throw bulkImportRefusal(problems);
+        }
+
+        // SSO is the role system of record: write it before the local rows, fail closed, as setUserRoles does.
+        for (const item of items) {
+          if (!item.existing || !item.rolesChanged || !item.roles) continue;
+          const previous = (item.existing.roles ?? [])
+            .map((r: any) => String(r.name))
+            .filter((role: string) => role !== "guest");
+          try {
+            await setSsoGrantedRoles(
+              item.email,
+              item.roles.filter((role) => role !== "guest"),
+              `gms-user:${actor.id}`,
+            );
+          } catch (err) {
+            throw new AppError(
+              `Row ${item.row} (${item.email}): the role change was not applied, so nothing was imported — SSO is unreachable or rejected it: ${(err as Error).message}`,
+              ErrorCodes.SYSTEM_INTERNAL_ERROR,
+              502,
+            );
           }
+          ssoWritten.push({ email: item.email, previous });
+        }
 
-          // Check if user exists first to decide validation strictness
-          let user = await this.authRepository.findUserByEmail(
-            email,
-            transaction,
-          );
-          const isNewUser = !user;
-
-          // Removed strict validation. We will use defaults if fields are missing.
-          if (isNewUser && !fullName) {
-            row.full_name = email.split("@")[0];
-          }
-
-          // 1. Resolve Office (If provided)
-          let officeId = user?.office_id;
-          const targetOfficeName = officeName || "Head Office"; // Default fallback
-
-          const [office] = await Office.findOrCreate({
-            where: { name: targetOfficeName },
-            defaults: {
-              address: "Auto-created via Bulk Upload",
-              city: "Auto-created",
-              country: "Exampleland",
-              timezone: "UTC",
-              active: true,
-              latitude: 40.7128,
-              longitude: -74.0060,
-            },
-            transaction,
-          });
-          officeId = office.id;
-
-          // 2. Resolve Department (If provided or if office changed)
-          let departmentId: number | undefined;
-          const targetDeptName = deptName || "General"; // Default fallback
-          if (officeId) {
-            const [department] = await Department.findOrCreate({
-              where: { name: targetDeptName, office_id: officeId },
-              transaction,
-            });
-            departmentId = department.id;
-          }
-
-          // 3. Resolve Services (Optional)
-          const resolvedServices = [];
-          if (servicesStr && officeId && departmentId) {
-            const serviceNames = servicesStr
-              .split(",")
-              .map((s) => s.trim())
-              .filter((s) => s.length > 0);
-            for (const sName of serviceNames) {
-              const [service] = await Service.findOrCreate({
-                where: {
-                  name: sName,
-                  department_id: departmentId,
-                  office_id: officeId,
+        const done: Array<Record<string, unknown>> = [];
+        for (const item of items) {
+          let user: any = item.existing;
+          const created = !user;
+          try {
+            if (user) {
+              const update: Record<string, unknown> = {};
+              if (item.fullName) update.full_name = item.fullName;
+              if (item.setOffice) update.office_id = item.officeId;
+              if (Object.keys(update).length > 0) {
+                await user.update(update, { transaction });
+              }
+            } else {
+              await assertSeatAvailable({ email: item.email, transaction });
+              user = await this.authRepository.createUser(
+                {
+                  full_name: item.fullName,
+                  email: item.email,
+                  // Not a guessable password: the person signs in through SSO or sets one with "Forgot password".
+                  password_hash: await hashUnusablePassword(),
+                  office_id: item.officeId,
+                  status: "ACTIVE",
+                  requires_password_change: true,
                 },
-                defaults: { duration_minutes: 30, host_ids: [] },
                 transaction,
-              });
-              resolvedServices.push(service);
+              );
             }
-          }
 
-          // 4. Create/Update User
-          if (user) {
-            const updateData: any = {};
-            if (fullName) updateData.full_name = fullName;
-            if (officeId) updateData.office_id = officeId;
-
-            if (Object.keys(updateData).length > 0) {
-              await (user as any).update(updateData, { transaction });
+            if (item.roles && (created || item.rolesChanged)) {
+              await this.authRepository.assignRoles(user.id, item.roles, transaction);
+              if (!created) rolesChangedFor.push(Number(user.id));
             }
-          } else {
-            // Was bcrypt.hash("Password123", 10) — a fixed, guessable password
-            // on an ACTIVE account, at a weaker cost than the rest of the
-            // system. requires_password_change below never gated anything.
-            const defaultPasswordHash = await hashUnusablePassword();
-            await assertSeatAvailable({ email, transaction });
-            user = await this.authRepository.createUser(
-              {
-                full_name: fullName,
-                email,
-                password_hash: defaultPasswordHash,
-                office_id: officeId!,
-                status: "ACTIVE",
-                requires_password_change: true,
-              },
-              transaction,
-            );
-          }
 
-          // 5. Assign Roles (If provided)
-          if (row.roles) {
-            const roles = normalizeRoles(
-              rolesStr
-                .split(",")
-                .map((r) => r.trim())
-                .filter((r) => r.length > 0),
-            );
-            // A spreadsheet column was previously enough to grant super_admin:
-            // the raw strings went straight to assignRoles with no check on
-            // who uploaded the file. Same guard as every other role-writing
-            // path in this service.
-            assertActorMayAssignRoles(actor, roles);
-            await this.authRepository.assignRoles(user.id, roles, transaction);
-          }
+            if (item.guestProfile) {
+              const profile: any = await this.authRepository.findOrCreateGuestProfile(
+                user.id,
+                {
+                  company: item.guestProfile.company,
+                  government_id: item.guestProfile.government_id,
+                },
+                transaction,
+              );
+              const fill: Record<string, unknown> = {};
+              if (!profile.company && item.guestProfile.company) fill.company = item.guestProfile.company;
+              if (!profile.government_id && item.guestProfile.government_id) {
+                fill.government_id = item.guestProfile.government_id;
+              }
+              if (Object.keys(fill).length > 0) await profile.update(fill, { transaction });
+            }
 
-          // 6. Host Entry & Profile — only for a row that makes the person a host. Every row used to get one (the office and department
-          // fall back to defaults), so each guest, receptionist and administrator in a spreadsheet became a bookable host: they showed in
-          // the host lists and the booking host picker, and a visit routed to one had nobody who could approve it. createUser and the
-          // role editor already use this rule (isHostRole).
-          const makesHost = normalizeRoles(
-            rolesStr
-              .split(",")
-              .map((r) => r.trim())
-              .filter((r) => r.length > 0),
-          ).some((role) => isHostRole(role));
-
-          if (makesHost) {
-            await HostProfile.findOrCreate({
-              where: { user_id: user.id },
-              transaction,
-            });
-          }
-
-          if (makesHost && officeId && departmentId) {
-            const [host] = await Host.findOrCreate({
-              where: { user_id: user.id },
-              defaults: {
-                office_id: officeId,
-                department_id: departmentId,
-                active: true,
-              },
-              transaction,
-            });
-            await host.update(
-              { office_id: officeId, department_id: departmentId },
-              { transaction },
-            );
-
-            // 7. Link Host to Services
-            for (const service of resolvedServices) {
-              const currentHosts = service.host_ids || [];
-              if (!currentHosts.includes(host.id)) {
-                await service.update(
-                  {
-                    host_ids: [...currentHosts, host.id],
-                  },
-                  { transaction },
+            if (item.makesHost) {
+              await this.authRepository.findOrCreateHostProfile(user.id, {}, transaction);
+              const officeId = item.officeId;
+              const host: any = await this.upsertHostRecord(
+                Number(user.id),
+                {
+                  officeId,
+                  ...(item.departmentId !== null ? { departmentId: item.departmentId } : {}),
+                  active: true,
+                },
+                transaction,
+              );
+              if (item.serviceIds.length > 0) {
+                await this.syncHostServiceAssignments(
+                  Number(host.id),
+                  item.serviceIds,
+                  false,
+                  transaction,
                 );
               }
+            } else if (item.existingHost && item.departmentId !== null) {
+              // A person who is a host record but whose roles no longer make them one, moved to another office with a department.
+              await this.upsertHostRecord(
+                Number(user.id),
+                { officeId: item.officeId, departmentId: item.departmentId },
+                transaction,
+              );
             }
+          } catch (err: any) {
+            if (err instanceof AppError) {
+              throw new AppError(
+                `Row ${item.row} (${item.email}): ${err.message}${err.code === ErrorCodes.LICENSE_SEAT_LIMIT ? " Nothing was imported." : ""}`,
+                err.code,
+                err.statusCode,
+                err.details,
+              );
+            }
+            if (
+              err?.name === "SequelizeValidationError" ||
+              err?.name === "SequelizeUniqueConstraintError" ||
+              err?.name === "SequelizeForeignKeyConstraintError"
+            ) {
+              throw new AppError(
+                `Row ${item.row} (${item.email}): the database refused it (${err.message}), so nothing was imported.`,
+                ErrorCodes.INVALID_INPUT,
+                400,
+              );
+            }
+            throw err;
           }
 
-          results.push({ success: true, email });
-        } catch (err: any) {
-          // The seat limit keeps its own code and status (403 LICENSE_SEAT_LIMIT) so the screen can say why.
-          if (err instanceof AppError && err.code === ErrorCodes.LICENSE_SEAT_LIMIT) throw err;
-          // Since we are in a transaction, one failure rolls back everything.
-          // We throw to trigger the withTransaction rollback.
-          // Every failure used to be wrapped in a plain Error, so a refusal ("Only a super_admin can grant platform-wide super roles",
-          // a 403) and a bad value in the file both came back as HTTP 500 "Internal Error". Keep the status and code of a refusal, and
-          // answer a value the database rejected as the 400 it is; only a genuine fault stays a 500.
-          const where = `Bulk import failed at ${row.email || "unknown"}: ${err.message}`;
-          if (err instanceof AppError) {
-            throw new AppError(where, err.code, err.statusCode);
-          }
-          if (err?.name === "SequelizeValidationError" || err?.name === "SequelizeUniqueConstraintError") {
-            throw new AppError(where, ErrorCodes.INVALID_INPUT, 400);
-          }
-          throw new Error(where);
+          done.push({
+            success: true,
+            row: item.row,
+            email: item.email,
+            action: created ? "created" : item.changes.length > 0 ? "updated" : "unchanged",
+            ...(item.changes.length > 0 ? { changes: item.changes } : {}),
+            ...(item.notes.length > 0 ? { notes: item.notes } : {}),
+          });
+        }
+
+        await logAudit(
+          actor.id,
+          "USER_BULK_IMPORT",
+          "User",
+          "bulk",
+          null,
+          {
+            count: done.length,
+            created: done.filter((r) => r.action === "created").length,
+            emails: done.map((r) => r.email),
+          },
+          transaction,
+        );
+        return done;
+      });
+    } catch (err) {
+      // Put back what was already written to SSO for people whose local change did not happen.
+      for (const written of ssoWritten.reverse()) {
+        try {
+          await setSsoGrantedRoles(written.email, written.previous, `gms-user:${actor.id}:rollback`);
+        } catch {
+          /* best effort: SSO was unreachable or refused; the operator sees the original error below */
         }
       }
-      await logAudit(
-        actor.id,
-        "USER_BULK_IMPORT",
-        "User",
-        "bulk",
-        null,
-        { count: results.length, emails: results.map((r: any) => r.email) },
-        transaction,
-      );
-      return results;
-    });
+      throw err;
+    }
+
+    // Role changes are baked into the access token at mint time: revoke, so a token already issued cannot keep the old role set.
+    for (const id of rolesChangedFor) {
+      await revokeUserSessions(id);
+    }
+    return results;
   }
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidTimeZone } from '../shared/time/zone';
 
 const optionalUrl = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -113,6 +114,13 @@ export const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:systems@examplecorp.com'),
+
+  // The platform's business time zone (an IANA name). An office with no zone of its own reads its local times in this one, and the staff
+  // screens show times in it (the frontend reads NEXT_PUBLIC_BUSINESS_TIMEZONE, which must be the same value). Same name as DMS's setting.
+  BUSINESS_TIMEZONE: z.preprocess(
+    (value) => (typeof value === 'string' ? (value.trim() || undefined) : value),
+    z.string().refine(isValidTimeZone, { message: 'BUSINESS_TIMEZONE must be a time zone name such as Etc/GMT-3' }).default('Etc/GMT-3'),
+  ),
 
   // Platform licence (docs/operations/PLATFORM-LICENSING.md). All optional. A blank value
   // reads as unset so a template line like `LICENSE_ENFORCEMENT=` cannot refuse a boot.

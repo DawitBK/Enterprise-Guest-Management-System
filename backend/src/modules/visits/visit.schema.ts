@@ -116,6 +116,8 @@ export const listVisitsQuerySchema = z.object({
       has_credential: z.enum(["true", "false"]).optional(),
       has_host: z.enum(["true", "false"]).optional(),
       expiring_soon: z.enum(["true", "false"]).optional(),
+      // Administrators only: list the visits that were archived (see VisitController.list) instead of the live ones.
+      archived: z.enum(["true", "false"]).optional(),
       status_group: z.string().optional(),
       statusGroup: z.string().optional(),
       hasCredential: z.enum(["true", "false"]).optional(),

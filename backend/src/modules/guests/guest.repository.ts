@@ -8,6 +8,7 @@ import {
   Host,
 } from "../../infrastructure/database/models";
 import { sequelize } from "../../infrastructure/database/sequelize";
+import { activeVisitorPredicate } from "../../shared/sql/active-visitor";
 
 export class GuestRepository {
   public async findByUserId(userId: number) {
@@ -106,12 +107,12 @@ export class GuestRepository {
     // pagination (`meta.totalPages`) and hid matches on other pages.
     // Thresholds mirror getVisitStats/getVisitStatsForUsers exactly:
     // "frequent" = visits_count > 5 (all-time, any status), "active" =
-    // upcoming_count > 0 (scheduled_start in the future).
+    // the one shared definition in shared/sql/active-visitor.ts (the dashboard tile uses the same text, so tile and list agree).
     if (filter === "frequent" || filter === "active") {
       const subquery =
         filter === "frequent"
-          ? `(SELECT guest_id FROM visits GROUP BY guest_id HAVING COUNT(*) > 5)`
-          : `(SELECT DISTINCT guest_id FROM visits WHERE scheduled_start > NOW())`;
+          ? `(SELECT guest_id FROM visits WHERE deleted_at IS NULL GROUP BY guest_id HAVING COUNT(*) > 5)`
+          : `(SELECT DISTINCT guest_id FROM visits WHERE ${activeVisitorPredicate()})`;
       where.user_id = { [Op.in]: sequelize.literal(subquery) };
     } else if (filter === "verified") {
       // "Verified Profiles" — a document_url has been captured. Same

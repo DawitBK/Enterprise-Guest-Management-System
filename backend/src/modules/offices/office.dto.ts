@@ -1,3 +1,5 @@
+import { effectiveOfficeTimezone } from '../../shared/time/office-timezone';
+
 export interface OfficeLike {
   id: number;
   name: string;
@@ -50,7 +52,8 @@ export const mapOfficeToDTO = (office: OfficeLike): OfficeDTO => {
     address: office.address,
     city: office.city,
     country: office.country,
-    timezone: office.timezone,
+    // The zone the office actually uses: a row with none (created before this was enforced) reads in the platform zone, so say that one.
+    timezone: effectiveOfficeTimezone(office.timezone),
     active: office.active,
     latitude: Number(office.latitude) || 0,
     longitude: Number(office.longitude) || 0,

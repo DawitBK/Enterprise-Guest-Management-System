@@ -1,5 +1,6 @@
 import { Model, DataTypes } from 'sequelize';
 import { sequelize } from '../sequelize';
+import { appConfig } from '../../../config/app.config';
 
 export class Office extends Model {
   declare id: number;
@@ -33,5 +34,15 @@ Office.init(
     timestamps: true,
     createdAt: "created_at",
     updatedAt: "updated_at",
+    hooks: {
+      // Every way an office gets made (the Offices screen, both organisation imports, seeds) ends up with a zone written on the row: the imports
+      // wrote none, so most real offices read as UTC. A new row with no zone takes the platform's business zone. (Only on create: editing some
+      // other field of an old office must not quietly change its zone; scripts/fix-office-timezones.ts does that, with the slots, on purpose.)
+      beforeCreate: (office: Office) => {
+        if (!office.timezone || !String(office.timezone).trim()) {
+          office.timezone = appConfig.businessTimezone;
+        }
+      },
+    },
   }
 );

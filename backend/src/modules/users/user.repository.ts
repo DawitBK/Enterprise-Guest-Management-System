@@ -68,6 +68,8 @@ export class UserRepository {
     where[Op.and] = [...(where[Op.and] ?? []), excludePlatformAdminsWhere()];
 
     return User.findAndCountAll({
+      // distinct: the includes below are collections, so without it the total counts joined rows (a person has several roles and is counted that many times; page counts came out too high).
+      distinct: true,
       where,
       limit,
       offset,
@@ -113,6 +115,8 @@ export class UserRepository {
     where[Op.and] = [...(where[Op.and] ?? []), excludePlatformAdminsWhere()];
 
     return User.findAndCountAll({
+      // distinct: the includes below are collections, so without it the total counts joined rows (a person has several roles and is counted that many times; page counts came out too high).
+      distinct: true,
       where,
       limit,
       offset,

@@ -16,6 +16,8 @@
     "hosts:deactivate-nonhosts": "node scripts/run-with-env.js development scripts/deactivate-nonhost-host-records.ts",
     "hosts:deactivate-nonhosts:prod": "node scripts/run-with-env.js production scripts/deactivate-nonhost-host-records.ts",
     "outbox:redact-otps:prod": "node scripts/run-with-env.js production scripts/redact-outbox-otps.ts",
+    "offices:timezones": "node scripts/run-with-env.js development scripts/fix-office-timezones.ts",
+    "offices:timezones:prod": "node scripts/run-with-env.js production scripts/fix-office-timezones.ts",
     "outbox:worker:dev": "nodemon --watch src --ext ts,js,json --exec node scripts/run-with-env.js development src/bin/outbox.worker.ts",
     "test": "jest --config jest.config.js --no-cache --json --outputFile=test-results.json",
     "test:openapi-coverage": "node scripts/validate-openapi-coverage.js",

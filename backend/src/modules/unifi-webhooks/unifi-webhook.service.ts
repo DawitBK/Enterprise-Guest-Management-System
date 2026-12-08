@@ -582,13 +582,8 @@ export class UniFiWebhookService {
       }
     }
 
-    await this.notificationService.createNotification(
-      visit.guest_id,
-      'Visit Completed',
-      'Your exit or completion event was recorded from UniFi Access.',
-      'VISIT_COMPLETED',
-      { ...(payload.metadata ?? {}), visit_id: visit.id }
-    );
+    // The guest is told by the VISIT.COMPLETED event this transition published (visit.events.ts), once per real completion. A second notice written
+    // here told them twice, and again on a repeated exit event that changed nothing.
     await logAudit(null, 'UNIFI_GUEST_EXIT', 'Visit', visit.id, null, payload);
     return { ignored: false, message: 'Guest exit processed.' };
   }

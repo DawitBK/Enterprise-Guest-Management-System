@@ -62,6 +62,8 @@ export default function ReceptionVisitsPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [statusDrafts, setStatusDrafts] = useState<Record<number, string>>({});
   const [selectedHostById, setSelectedHostById] = useState<Record<number, string>>({});
+  // The escalation target is its OWN state. It used to share selectedHostById with "Assign To": picking a manager for escalation also armed Reassign with that manager (a stray click moved the visit to them without escalating it), and picking an ordinary host under Assign To armed Confirm Escalation for a person the server refuses.
+  const [escalationTargetById, setEscalationTargetById] = useState<Record<number, string>>({});
   const [selectedSlotById, setSelectedSlotById] = useState<Record<number, string>>({});
   const [searchDateById, setSearchDateById] = useState<Record<number, string>>({});
   const [escalationReasonById, setEscalationReasonById] = useState<Record<number, string>>({});
@@ -172,7 +174,7 @@ export default function ReceptionVisitsPage() {
 
   const handleEscalate = async (visit: Visit) => {
     const reason = escalationReasonById[visit.id];
-    const target_host_id = selectedHostById[visit.id];
+    const target_host_id = escalationTargetById[visit.id];
     try {
       await escalateMutation.mutateAsync({
         id: visit.id,
@@ -394,6 +396,8 @@ export default function ReceptionVisitsPage() {
                                         visit={visit}
                                         selectedHostId={selectedHostById[visit.id] ?? ""}
                                         setSelectedHostId={(v) => setSelectedHostById(p => ({ ...p, [visit.id]: v }))}
+                                        escalationTargetId={escalationTargetById[visit.id] ?? ""}
+                                        setEscalationTargetId={(v) => setEscalationTargetById(p => ({ ...p, [visit.id]: v }))}
                                         selectedSlotId={selectedSlotById[visit.id] ?? ""}
                                         setSelectedSlotId={(v) => setSelectedSlotById(p => ({ ...p, [visit.id]: v }))}
                                         selectedDate={searchDateById[visit.id] ?? visit.scheduled_start.slice(0, 10)}
@@ -468,6 +472,8 @@ function AdminRoutingControls({
   visit,
   selectedHostId,
   setSelectedHostId,
+  escalationTargetId,
+  setEscalationTargetId,
   selectedSlotId,
   setSelectedSlotId,
   selectedDate,
@@ -485,6 +491,8 @@ function AdminRoutingControls({
   visit: Visit;
   selectedHostId: string;
   setSelectedHostId: (value: string) => void;
+  escalationTargetId: string;
+  setEscalationTargetId: (value: string) => void;
   selectedSlotId: string;
   setSelectedSlotId: (value: string) => void;
   selectedDate: string;
@@ -591,8 +599,8 @@ function AdminRoutingControls({
           <div className="space-y-2">
             <label className="text-[11px] font-bold uppercase tracking-widest text-slate-500">Target Manager</label>
             <select
-              value={selectedHostId}
-              onChange={(e) => setSelectedHostId(e.target.value)}
+              value={escalationTargetId}
+              onChange={(e) => setEscalationTargetId(e.target.value)}
               className="ui-input text-sm border-amber-500/20 focus:border-amber-500/50"
             >
               <option value="">Pick a manager...</option>
@@ -611,7 +619,7 @@ function AdminRoutingControls({
           />
           <button 
             onClick={onEscalate} 
-            disabled={escalatePending || !selectedHostId} 
+            disabled={escalatePending || !escalationTargetId} 
             className="ui-btn w-full bg-amber-500 text-slate-950 hover:bg-amber-400 py-2.5 text-[11px] font-bold uppercase tracking-widest"
           >
             {escalatePending ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : "Confirm Escalation"}

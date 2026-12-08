@@ -134,6 +134,8 @@ export const mapVisitToDTO = (visit: any) => {
       : [],
     created_at: v.created_at ?? null,
     updated_at: v.updated_at ?? null,
+    // Set only on a visit that was archived (the archived list returns them); null on every live one.
+    archived_at: v.deleted_at ?? null,
     reference_number: v.reference_number ?? null,
     daily_sequence: v.daily_sequence ?? null,
     is_vip: Boolean(v.is_vip),
