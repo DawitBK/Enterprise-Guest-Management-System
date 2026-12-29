@@ -11,6 +11,7 @@ import { EnterpriseEventPayload, EventTypes } from '../events/eventTypes';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { redisClient, isRedisAvailable } from '../cache/redis.client';
 import { payloadForOthers } from './payload-mask';
+import { guardUpgradeSockets } from './upgrade-guard';
 import { isSessionRevoked, RevocationCheckUnavailableError } from '../../shared/services/session-revocation.service';
 
 export let io: SocketIOServer;
@@ -76,6 +77,7 @@ function bridgeEventBus(socketIo: SocketIOServer) {
 }
 
 export const initializeSocket = (httpServer: HttpServer) => {
+  guardUpgradeSockets(httpServer);
   io = new SocketIOServer(httpServer, {
     path: appConfig.socket.path,
     cors: {
