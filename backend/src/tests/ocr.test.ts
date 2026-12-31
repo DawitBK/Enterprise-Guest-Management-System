@@ -41,6 +41,24 @@ describe('OcrService.validateNameAgainstDocument', () => {
   });
 });
 
+describe('OcrService.parseIdentityFields', () => {
+  const read = (...lines: string[]) => new OcrService().parseIdentityFields(lines.join('\n'));
+
+  it('reads what the document labels, on the same line or the next', () => {
+    expect(read('Full Name: Biruk Tessema Lakew', 'Date of Birth: 14/02/1990', 'ID NO: AB 123456')).toEqual({
+      full_name: 'BIRUK TESSEMA LAKEW', dob: '14/02/1990', id_number: 'AB123456',
+    });
+    expect(read('Full Name', 'Biruk Tessema Lakew', 'Date of Birth', '1990/Feb/14')).toEqual({ full_name: 'BIRUK TESSEMA LAKEW', dob: '1990/FEB/14' });
+    expect(read('106436 7042 548 3140')).toEqual({ id_number: '10643670425483140' });
+  });
+
+  it('leaves a field empty instead of guessing it', () => {
+    // A heading is not the visitor's name, the day of issue is not their birthday, and a phone number is not their ID.
+    expect(read('EXAMPLE CITY RESIDENT CARD', 'Date of Issue: 01/03/2024', 'Phone 0900000000')).toEqual({});
+    expect(read('NORTH EXAMPLE DISTRICT', 'NAME OF ISSUING OFFICE', 'Full Name', 'Date of Birth', 'Sex')).toEqual({});
+  });
+});
+
 describe('assertImageDataUri', () => {
   it('accepts image data URIs with a base64 payload', () => {
     expect(() => assertImageDataUri(VALID_IMAGE)).not.toThrow();

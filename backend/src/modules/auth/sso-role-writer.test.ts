@@ -57,11 +57,11 @@ function makeDeps(world: World) {
 const ALL_ROLES = ['admin', 'guest', 'host', 'reception', 'super_admin', 'super_host', 'super_reception'];
 
 const worldWith = (roles: string[], officeId: number | null = 2, table: string[] = ALL_ROLES): World => ({
-  users: { 'melkamu@examplecorp.com': { id: 157, roles: roles.map((name) => ({ name })), officeId } },
+  users: { 'lulit@examplecorp.com': { id: 157, roles: roles.map((name) => ({ name })), officeId } },
   rolesTable: table,
 });
 
-const call = (deps: RoleWriterDeps<Tx>, roles: string[], email = 'melkamu@examplecorp.com') =>
+const call = (deps: RoleWriterDeps<Tx>, roles: string[], email = 'lulit@examplecorp.com') =>
   applySsoRoleSet(deps, { email, roles, actor: 'owner@examplecorp.com' });
 
 const refused = async (p: Promise<unknown>) => {
@@ -150,7 +150,7 @@ describe('applySsoRoleSet: SSO gives and takes away a person\'s GMS roles', () =
 
   it('SOFT-DELETED PERSON is treated as unknown', async () => {
     const world = worldWith(['host']);
-    world.users['melkamu@examplecorp.com'].deleted_at = new Date();
+    world.users['lulit@examplecorp.com'].deleted_at = new Date();
     const w = makeDeps(world);
     expect(await call(w.deps, ['host'])).toBeNull();
     expect(w.writes()).toBe(0);
@@ -158,8 +158,8 @@ describe('applySsoRoleSet: SSO gives and takes away a person\'s GMS roles', () =
 
   it('lower-cases the address before looking the person up', async () => {
     const w = makeDeps(worldWith(['host']));
-    await call(w.deps, ['host'], '  Melkamu@ExampleCorp.com ');
-    expect(w.log).toContain('find:melkamu@examplecorp.com');
+    await call(w.deps, ['host'], '  Lulit@ExampleCorp.com ');
+    expect(w.log).toContain('find:lulit@examplecorp.com');
   });
 
   describe('office rule', () => {
