@@ -29,7 +29,10 @@ export class OcrService {
   }
 
   /**
-   * Parses extracted text to find likely Full Name, ID Numbers, and Date of Birth.
+   * Reads Full Name, ID number and Date of Birth where the document labels them.
+   *
+   * Reception's form is filled from this, so a field the text doesn't clearly give stays empty for a person to type. It used to fall back on the first
+   * line of capitals (a card's heading became the visitor's name), any date (the day of issue became the birthday) and any long number.
    */
   public parseIdentityFields(text: string): { full_name?: string; id_number?: string; dob?: string } {
     const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 2);
@@ -37,71 +40,44 @@ export class OcrService {
 
     // ID Number patterns (Passport, National ID, Examplelandn Digital ID, etc.)
     // Support 16-digit blocks (Examplelandn) and standard 6-12 char alphanumeric IDs
-    for (const line of lines) {
+    const LABELS = /\b(?:FULL NAME|GIVEN NAMES?|SURNAME|NAME|HOLDER|DATE OF BIRTH|BIRTH|DOB|SEX|GENDER|NATIONALITY|PASSPORT|IDENTITY|NATIONAL ID|CARD NO|ID NO|ISSUED?|EXPIR\w*|ADDRESS|PHONE)\b/;
+    lines.forEach((line, index) => {
       const upperLine = line.toUpperCase();
-      
-      // 1. Look for explicit labels
-      const idMatch = upperLine.match(/(?:ID|NO|ID NO|IDENTITY|PASSPORT|CARD NO|NATIONAL ID)\s*(?::|#|NO\.?)?\s*([A-Z0-9\s-]{6,25})/);
+      // Many cards print the label on one line and the value on the next
+      const nextLine = (lines[index + 1] ?? '').toUpperCase();
+      const below = LABELS.test(nextLine) ? '' : nextLine;
+
+      // 1. ID number: after its label, and with digits in it ("NO" also begins ordinary words)
+      const idMatch = upperLine.match(/\b(?:ID NO|CARD NO|PASSPORT NO|NATIONAL ID|IDENTITY|PASSPORT|ID|NO)\b\.?\s*(?::|#|NO\b\.?)?\s*:?\s*([A-Z0-9\s-]{6,25})$/)
+        ?? (/^(?:ID NO|CARD NO|PASSPORT NO|NATIONAL ID|ID NUMBER|PASSPORT NUMBER)\.?\s*:?$/.test(upperLine) ? below.match(/^([A-Z0-9\s-]{6,25})$/) : null);
       if (idMatch && !result.id_number) {
         const cleaned = idMatch[1].replace(/[\s-]/g, '').trim();
-        if (cleaned.length >= 6) result.id_number = cleaned;
+        if (cleaned.length >= 6 && (cleaned.match(/\d/g) ?? []).length >= 4) result.id_number = cleaned;
       }
 
-      // 2. Look for Name labels (including multi-part names)
-      const nameMatch = upperLine.match(/(?:NAME|FULL NAME|GIVEN NAMES?|SURNAME|HOLDER)\s*(?::)?\s*([A-Z\s.-]{4,50})/);
+      // 2. Name: after its label (including multi-part names)
+      const nameMatch = upperLine.match(/\b(?:FULL NAME|GIVEN NAMES?|SURNAME|NAME|HOLDER)\b\s*:?\s*([A-Z\s.-]{4,50})$/)
+        ?? (/^(?:FULL NAME|NAME|HOLDER)\s*:?$/.test(upperLine) ? below.match(/^([A-Z\s.-]{4,50})$/) : null);
       if (nameMatch && !result.full_name) {
         const potentialName = nameMatch[1].trim();
-        // Names usually have at least one space and are mostly letters
-        if (potentialName.split(' ').length >= 2 && /^[A-Z\s.-]+$/.test(potentialName)) {
+        // Names usually have at least one space and are mostly letters; "NAME OF ISSUING OFFICE" names no person
+        if (potentialName.split(' ').length >= 2 && !/^(?:OF|AND)\b/.test(potentialName)) {
           result.full_name = potentialName;
         }
       }
 
-      // 3. Look for Date of Birth
-      const dobMatch = upperLine.match(/(?:DOB|BIRTH|DATE OF BIRTH)\s*(?::)?\s*(\d{4}[/-]\w{3,9}[/-]\d{2}|\d{2}[/-]\d{2}[/-]\d{4}|\d{4}[/-]\d{2}[/-]\d{2})/);
-      if (dobMatch && !result.dob) {
-        result.dob = dobMatch[1].trim();
+      // 3. Date of birth: after its label
+      const DATE = /(\d{4}[/-]\w{3,9}[/-]\d{2}|\d{2}[/-]\d{2}[/-]\d{4}|\d{4}[/-]\d{2}[/-]\d{2})/;
+      if (!result.dob && /\b(?:DOB|BIRTH)\b/.test(upperLine)) {
+        const dobMatch = upperLine.slice(upperLine.search(/\b(?:DOB|BIRTH)\b/)).match(DATE) ?? below.match(DATE);
+        if (dobMatch) result.dob = dobMatch[1].trim();
       }
-    }
+    });
 
-    // Heuristics for unlabeled fields
-    if (!result.full_name) {
-      // Look for lines that look like a person's name (multiple capitalized words, no numbers)
-      for (const line of lines) {
-        const parts = line.split(/\s+/);
-        if (parts.length >= 3 && parts.length <= 5) {
-          const allCapitalized = parts.every(p => /^[A-Z][a-z]+$|^[A-Z]+$/.test(p));
-          if (allCapitalized && !line.includes(':') && !line.match(/\d/)) {
-            result.full_name = line.trim();
-            break;
-          }
-        }
-      }
-    }
-    
     if (!result.id_number) {
-      // Look for specific 16-digit pattern (e.g., 106436 7042 548 3140)
-      const sixteenDigitMatch = text.match(/\d{4,6}\s+\d{4}\s+\d{3,4}\s+\d{4}/);
-      if (sixteenDigitMatch) {
-        result.id_number = sixteenDigitMatch[0].replace(/\s+/g, '');
-      } else {
-        // Fallback to any 8-16 digit sequence
-        for (const line of lines) {
-          const numeric = line.replace(/\s+/g, '').match(/\d{8,16}/);
-          if (numeric) {
-            result.id_number = numeric[0];
-            break;
-          }
-        }
-      }
-    }
-
-    if (!result.dob) {
-      // Look for stand-alone date pattern likely to be DOB (usually oldest date)
-      const dateMatches = text.match(/\d{4}[/-]\w{3,9}[/-]\d{2}|\d{2}[/-]\d{2}[/-]\d{4}/g);
-      if (dateMatches && dateMatches.length > 0) {
-        result.dob = dateMatches[0];
-      }
+      // The national ID prints its 16 digits in groups and without a label (e.g., 106436 7042 548 3140): that shape is unmistakable
+      const sixteenDigitMatch = text.match(/(?<!\d)\d{4,6}[ \t]+\d{4}[ \t]+\d{3,4}[ \t]+\d{4}(?!\d)/);
+      if (sixteenDigitMatch) result.id_number = sixteenDigitMatch[0].replace(/\s+/g, '');
     }
 
     // Final cleanup: remove trailing noise often found in OCR
